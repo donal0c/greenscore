@@ -145,7 +145,7 @@ export function wgs84ToIrishGrid(lat: number, lon: number): { easting: number; n
 
 ## Error Handling Philosophy
 
-**Graceful degradation.** If any single data source fails, the score is still computed from the remaining factors. Weights are normalised across available factors.
+**Graceful degradation.** If any single data source fails, the score is still computed from the remaining factors. All factors always contribute using fallback values when a data source fails.
 
 Rules:
 1. Each fetcher catches its own errors and returns `{ data: null, error: string, mock: boolean }`

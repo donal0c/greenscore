@@ -138,7 +138,7 @@ export interface ScoreResponse {
   grade: string;         // A, B, C, D, F
   factors: FactorScore[];
   scoredFactors: 5;        // always 5 — all factors always contribute (using fallbacks when needed)
-  availableFactors: number; // always 5
+  availableFactors: 5;      // always 5 — all factors always present
   mock: boolean;
   durationMs: number;
   degraded?: boolean;      // true when any factor used a fallback value
