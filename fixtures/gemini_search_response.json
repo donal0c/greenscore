@@ -1,1 +1,14 @@
-{"text":"Based on recent data, average house prices in Blackrock, Dublin are approximately €939,000 (2026). The area has seen a 4.5% decrease from peak prices. Recent sales range from €425,000 to €2.1M.","sources":[{"title":"MyHome.ie","uri":"https://myhome.ie/blackrock"},{"title":"Daft.ie","uri":"https://daft.ie/blackrock"}]}
+{
+  "amenities": [
+    {"type": "supermarket", "name": "Dunnes Stores", "distance_m": 320},
+    {"type": "pharmacy", "name": "Boots Pharmacy", "distance_m": 450},
+    {"type": "park", "name": "Blackrock Park", "distance_m": 600},
+    {"type": "school", "name": "Blackrock College", "distance_m": 750},
+    {"type": "restaurant", "name": "Cafe Nero", "distance_m": 280},
+    {"type": "gym", "name": "Energie Fitness", "distance_m": 500},
+    {"type": "library", "name": "Blackrock Library", "distance_m": 410},
+    {"type": "medical", "name": "Blackrock Clinic", "distance_m": 900}
+  ],
+  "amenity_count": 8,
+  "source": "Gemini Maps (mock)"
+}

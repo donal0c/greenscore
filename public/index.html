@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>GreenScore — Ireland Property Sustainability Rating</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #0f1a0f;
+    color: #e0ffe0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem;
+  }
+  h1 { font-size: 2rem; color: #4caf50; margin-bottom: 0.25rem; }
+  .subtitle { color: #88bb88; margin-bottom: 2rem; font-size: 0.95rem; }
+  .search-row {
+    display: flex; gap: 0.5rem; width: 100%; max-width: 520px; margin-bottom: 2rem;
+  }
+  input {
+    flex: 1; padding: 0.75rem 1rem; border-radius: 8px;
+    border: 1px solid #2a4a2a; background: #1a2e1a; color: #e0ffe0;
+    font-size: 1rem; outline: none;
+  }
+  input:focus { border-color: #4caf50; }
+  button {
+    padding: 0.75rem 1.5rem; border-radius: 8px; border: none;
+    background: #4caf50; color: #0f1a0f; font-weight: 700; font-size: 1rem;
+    cursor: pointer; transition: background 0.2s;
+  }
+  button:hover { background: #66bb6a; }
+  button:disabled { opacity: 0.5; cursor: default; }
+
+  #result { width: 100%; max-width: 520px; }
+
+  .gauge-wrap { text-align: center; margin-bottom: 2rem; }
+  .gauge-circle {
+    width: 160px; height: 160px; border-radius: 50%;
+    border: 12px solid #2a4a2a; display: inline-flex;
+    flex-direction: column; align-items: center; justify-content: center;
+    position: relative;
+  }
+  .gauge-score { font-size: 3rem; font-weight: 800; color: #4caf50; line-height: 1; }
+  .gauge-label { font-size: 0.75rem; color: #88bb88; text-transform: uppercase; letter-spacing: 1px; }
+  .gauge-grade { font-size: 1.2rem; font-weight: 700; color: #a5d6a7; margin-top: 0.25rem; }
+  .address-label { color: #88bb88; font-size: 0.9rem; margin-top: 0.5rem; }
+  .mock-badge {
+    display: inline-block; background: #f57f17; color: #fff;
+    font-size: 0.7rem; padding: 2px 8px; border-radius: 99px;
+    text-transform: uppercase; font-weight: 700; margin-top: 0.5rem;
+  }
+
+  .factors { display: flex; flex-direction: column; gap: 0.75rem; }
+  .factor-card {
+    background: #1a2e1a; border: 1px solid #2a4a2a;
+    border-radius: 12px; padding: 1rem 1.25rem;
+  }
+  .factor-header { display: flex; justify-content: space-between; margin-bottom: 0.4rem; }
+  .factor-name { font-weight: 600; color: #c8e6c9; }
+  .factor-score { font-weight: 700; color: #4caf50; }
+  .factor-bar-bg { background: #2a4a2a; border-radius: 4px; height: 6px; margin-bottom: 0.4rem; }
+  .factor-bar { background: #4caf50; height: 6px; border-radius: 4px; transition: width 0.6s ease; }
+  .factor-detail { font-size: 0.8rem; color: #6a9a6a; }
+  .factor-weight { font-size: 0.75rem; color: #557755; }
+
+  .error { background: #3e1a1a; border: 1px solid #7a2a2a; border-radius: 12px; padding: 1rem; color: #ffaaaa; }
+  .loading { text-align: center; color: #4caf50; padding: 2rem; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+</style>
+</head>
+<body>
+<h1>🌿 GreenScore</h1>
+<p class="subtitle">Ireland Property Sustainability Rating</p>
+
+<div class="search-row">
+  <input id="addr" type="text" placeholder="e.g. Blackrock Dublin or D18 AB12" />
+  <button id="btn" onclick="score()">Score</button>
+</div>
+
+<div id="result"></div>
+
+<script>
+const addr = document.getElementById('addr');
+const btn = document.getElementById('btn');
+const result = document.getElementById('result');
+
+addr.addEventListener('keydown', e => { if (e.key === 'Enter') score(); });
+
+async function score() {
+  const address = addr.value.trim();
+  if (!address) return;
+  btn.disabled = true;
+  result.innerHTML = '<div class="loading">🌿 Scoring…</div>';
+  try {
+    const res = await fetch('/api/score/' + encodeURIComponent(address));
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Unknown error');
+    render(data);
+  } catch (e) {
+    result.innerHTML = `<div class="error">❌ ${e.message}</div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function gradeColor(grade) {
+  return {A:'#4caf50',B:'#8bc34a',C:'#ffeb3b',D:'#ff9800',F:'#f44336'}[grade] || '#4caf50';
+}
+
+function render(d) {
+  const color = gradeColor(d.grade);
+  const factorsHtml = d.factors.map(f => `
+    <div class="factor-card">
+      <div class="factor-header">
+        <span class="factor-name">${f.name}</span>
+        <span class="factor-score">${f.raw_score}/100</span>
+      </div>
+      <div class="factor-bar-bg"><div class="factor-bar" style="width:${f.raw_score}%;background:${gradeColor(f.raw_score>=80?'A':f.raw_score>=65?'B':f.raw_score>=50?'C':f.raw_score>=35?'D':'F')}"></div></div>
+      <div style="display:flex;justify-content:space-between">
+        <span class="factor-detail">${f.detail}</span>
+        <span class="factor-weight">×${f.weight}% = ${f.weighted}pts</span>
+      </div>
+    </div>
+  `).join('');
+
+  result.innerHTML = `
+    <div class="gauge-wrap">
+      <div class="gauge-circle" style="border-color:${color}">
+        <div class="gauge-score" style="color:${color}">${d.total}</div>
+        <div class="gauge-label">GreenScore</div>
+        <div class="gauge-grade" style="color:${color}">Grade ${d.grade}</div>
+      </div>
+      <div class="address-label">${d.address}</div>
+      ${d.mock ? '<div class="mock-badge">mock data</div>' : ''}
+    </div>
+    <div class="factors">${factorsHtml}</div>
+  `;
+}
+</script>
+</body>
+</html>

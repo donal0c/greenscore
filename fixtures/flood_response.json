@@ -1,1 +1,1 @@
-{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"FLOOD_TYPE":"Fluvial","PROBABILITY":"1% AEP","SOURCE":"OPW"},"geometry":{"type":"Polygon","coordinates":[[[-6.18,53.30],[-6.17,53.30],[-6.17,53.31],[-6.18,53.31],[-6.18,53.30]]]}}]}
+{"type": "FeatureCollection", "features": [], "source": "OPW (mock — no flood zone)"}
