@@ -27,7 +27,7 @@ No per-address BER API exists. The SEAI NDBER tool is an ASP.NET web form, not a
 - Attempt `extractJSON()` on the response — if it returns a valid object with numeric `pct_a_b_rated`, use it
 - If JSON extraction fails, extract the first number matching `/\b(\d+)%/` from the response text → use as `pct_a_b_rated`
 - If no number found, use national default: `pct_a_b_rated = 31`
-- BER raw score = `pct_a_b_rated` value (e.g. 31% A+B rated → raw score 31)
+- BER raw score = tier mapping from pct_a_b_rated (e.g. 31% → 30-49% tier → raw score 70)
 - Fallback if Gemini fails entirely: `{ pct_a_b_rated: 31, avg_ber_rating: "C2" }` (national average)
 
 **Scoring logic:**
@@ -307,8 +307,8 @@ GEMINI_MODEL=gemini-2.5-flash
 ```bash
 MOCK_MODE=true npx tsx src/server.ts
 curl "http://localhost:3333/api/score/Blackrock%20Dublin"
-# Expected: { total: ~78, grade: "B", mock: true }
-# (total 78 = grade B, since A requires >= 80)
+# Expected: { total: ~73, grade: "B", mock: true }
+# (total ~73 = grade B, since A requires >= 80)
 ```
 
 Mock fixtures are fixed — tests are deterministic against them. Real API calls may return slightly different values depending on current data.
