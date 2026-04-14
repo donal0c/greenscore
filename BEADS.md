@@ -109,7 +109,12 @@ export function distanceMetres(a: IrishGridPoint, b: IrishGridPoint): number {
 
 **src/types.ts — key interfaces:**
 ```typescript
-export interface GeoPoint { lat: number; lon: number; displayName: string; }
+export interface GeoPoint {
+  lat: number;
+  lon: number;
+  displayName: string;
+  county: string;  // from Nominatim address.county e.g. "County Dublin"
+}
 export interface IrishGridPoint { easting: number; northing: number; }
 
 export interface FetcherResult<T> {
@@ -175,14 +180,14 @@ Bead greenscore-v2-b1 must be complete (types, coordinates, proj4 working).
 ### Acceptance Criteria
 
 - `MOCK_MODE=true npm test` passes all fetcher tests
-- `geocodeAddress("Blackrock Dublin")` returns `{ lat: ~53.30, lon: ~-6.18, displayName: "Blackrock..." }`
+- `geocodeAddress("Blackrock Dublin")` returns `{ lat: ~53.30, lon: ~-6.18, displayName: "Blackrock...", county: "County Dublin" }`
 - `geocodeAddress("xyz123invalid")` returns `FetcherResult` with `error: "address not found"` and `data: null`
 - `fetchFloodRisk` with Blackrock Irish Grid coords returns `{ inFloodZone: true, fluvialFeatures: 75, coastalFeatures: 0 }` (mock — two separate fixture files: cfram_fluvial_blackrock.json + cfram_coastal_blackrock.json)
 - `fetchFloodRisk` with a rural coord that has 0 features returns `{ inFloodZone: false, fluvialFeatures: 0, coastalFeatures: 0 }`
 - `fetchWalkability("Blackrock Dublin")` mock returns object with `supermarkets`, `schools`, `parks` arrays populated
 - `fetchTransport("Blackrock Dublin")` mock returns object with `train_stations` array containing at least 1 DART entry
 - `fetchBer("Blackrock Dublin")` mock returns object with `pct_a_b_rated` as a number
-- `fetchAirQuality` with Blackrock Irish Grid returns nearest station within 10km
+- `fetchAirQuality` with Blackrock Irish Grid returns raw station data: `{ nearestStation: 'Dun Laoghaire', distanceKm: ~3.8, areaClassification: 'Suburban', stationClassification: 'Background' }`
 - All fetchers: if `MOCK_MODE=true`, load from fixtures — no real HTTP calls
 - All fetchers: if API call throws, return `FetcherResult` with `data: null` and descriptive `error` string
 
@@ -201,8 +206,8 @@ Bead greenscore-v2-b1 must be complete (types, coordinates, proj4 working).
 9. `fetchTransport` — Blackrock mock → train_stations has ≥1 DART
 10. `fetchTransport` — handles prose response gracefully (uses fixtures/gemini_transport_prose.json)
 11. `fetchBer` — returns numeric pct_a_b_rated
-12. `fetchAirQuality` — finds nearest station correctly (Dun Laoghaire D13 for Blackrock)
-13. `fetchAirQuality` — station >20km → returns fallback score of 80
+12. `fetchAirQuality` — finds nearest station correctly for Blackrock → returns `{ nearestStation: 'Dun Laoghaire', distanceKm: ~3.8, areaClassification: 'Suburban', stationClassification: 'Background' }`
+13. `fetchAirQuality` — station >20km → returns raw data with `distanceKm > 20` (scorer maps this to score 80)
 
 ### Validation Steps
 
@@ -427,7 +432,11 @@ Where `{county}` is extracted from Nominatim's `address.county` field (e.g. "Cou
 2. If JSON extraction fails, extract the first number matching `/^(\d+)%|\b(\d+)%/` from the response text → use as `pct_a_b_rated`.
 3. If no number found, use national default: `pct_a_b_rated = 31` (national average per SEAI Q2 2025).
 
-BER score = `pct_a_b_rated` value directly (e.g. 31% A+B rated → rawScore 31, then mapped via scoring tiers).
+BER scoring terminology:
+- `pct_a_b_rated` = the raw percentage from Gemini (e.g. 32 = 32% A/B rated) — **internal only, never exposed in API response**
+- `rawScore` (in the API response) = the **mapped 0-100 sustainability score** produced by applying tiers to `pct_a_b_rated`
+  - ≥50% → rawScore 90, 30–49% → rawScore 70, 15–29% → rawScore 55, <15% → rawScore 40
+- Example (Blackrock): Gemini returns `pct_a_b_rated: 32` → 30-49% tier → `rawScore: 70` → `weightedScore: 70×0.25 = 17.5`
 
 Real data retrieved:
 - National: avg C2, pct_a_b_rated ~31
@@ -494,7 +503,9 @@ Bead greenscore-v2-b1 (types). Does NOT need fetchers working.
 
 ### Acceptance Criteria
 
-- `computeScore` with Blackrock mock inputs returns `total` between 65 and 85, `grade: "B"` (total in 65–79 range) or `"A"` (total ≥ 80)
+- `computeScore` with Blackrock mock inputs returns `total: 72`, `grade: "B"` (grade B = 65–79)
+  - BER rawScore=70 (pct_a_b_rated=32 → 30-49% tier), Flood rawScore=40, Walkability rawScore=91, Transport rawScore=80, Air rawScore=75
+  - Breakdown: 70×0.25=17.5, 40×0.20=8.0, 91×0.25=22.75, 80×0.20=16.0, 75×0.10=7.5 → total 71.75 → Math.round=72
 - `computeScore` with all null inputs returns `{ error: "all data sources unavailable", scoredFactors: 0 }` — the server layer maps this to HTTP 503
 - `computeScore` with 4 of 5 factors present → weights normalised to sum to 1.0, `scoredFactors: 4`
 - Flood: 0 features → score 100 (no flood zone = best score)
@@ -529,7 +540,7 @@ Bead greenscore-v2-b1 (types). Does NOT need fetchers working.
 17. Transport: 1 DART station only → 70
 18. Transport: specific bus routes only (no train) → 20
 19. Transport: empty arrays → 0
-20. AirQuality: distance 3km, Area=Suburban → 75
+20. AirQuality scorer: raw data `{ distanceKm: 3, areaClassification: 'Suburban' }` → score 75
 21. AirQuality: distance 25km → 80
 22. AirQuality: null → 70
 23. Grade: 80 → A, 79 → B, 65 → B, 64 → C, 50 → C, 49 → D, 35 → D, 34 → F, 20 → F, 19 → F
@@ -665,12 +676,12 @@ Expected JSON output (mock mode):
 {
   "address": "Blackrock Dublin",
   "displayName": "Blackrock, Dún Laoghaire-Rathdown, County Dublin...",
-  "total": 73,
+  "total": 72,
   "grade": "B",
   "factors": [
     { "name": "BER / Energy", "weight": 0.25, "rawScore": 70, "weightedScore": 17.5, "error": null },
     { "name": "Flood Risk", "weight": 0.20, "rawScore": 40, "weightedScore": 8.0, "error": null },
-    { "name": "Walkability", "weight": 0.25, "rawScore": 95, "weightedScore": 23.75, "error": null },
+    { "name": "Walkability", "weight": 0.25, "rawScore": 91, "weightedScore": 22.75, "error": null },
     { "name": "Public Transport", "weight": 0.20, "rawScore": 80, "weightedScore": 16.0, "error": null },
     { "name": "Air Quality", "weight": 0.10, "rawScore": 75, "weightedScore": 7.5, "error": null }
   ],
@@ -681,7 +692,7 @@ Expected JSON output (mock mode):
 }
 ```
 
-Note: total 73 → grade "B" (grade B = 65–79). Blackrock has DART station + generic bus (score 70 + 10 = 80). Flood: 75 fluvial features → inFloodZone: true → score 40. Total: 17.5 + 8.0 + 23.75 + 16.0 + 7.5 = 72.75 → Math.round = 73.
+Note: total 72 → grade "B" (grade B = 65–79). BER: pct_a_b_rated=32 → 30-49% tier → rawScore=70. Flood: 75 fluvial features → inFloodZone: true → rawScore=40. Walkability: 7/7 categories, ~4 with 5+ → points≈9 → 9/10.5×100+5≈91. Transport: DART + generic bus = 70+10=80. Air: Suburban ~3.8km → 75. Total: 17.5+8.0+22.75+16.0+7.5=71.75 → Math.round=72.
 
 ### Implementation Notes
 
@@ -697,7 +708,7 @@ app.get("/api/score/:address", async (c) => {
     return c.json({ error: geo.error ?? "address not found" }, 400);
   }
   
-  const { lat, lon, displayName } = geo.data;
+  const { lat, lon, displayName, county } = geo.data;
   const { easting, northing } = wgs84ToIrishGrid(lat, lon);
   
   // Step 2: Parallel fetch
@@ -705,7 +716,7 @@ app.get("/api/score/:address", async (c) => {
     fetchFloodRisk(easting, northing),
     fetchWalkability(address),
     fetchTransport(address),
-    fetchBer(address, displayName),
+    fetchBer(county),  // uses geocode.county from Nominatim, e.g. "County Dublin"
     fetchAirQuality(easting, northing),
   ]);
   
@@ -753,13 +764,15 @@ All previous beads must be complete and tests passing.
 
 ### Acceptance Criteria
 
-- Empty address `GET /api/score/` → 404 (not a crash)
+- `GET /api/score/` (no param) → 404 (Hono route simply doesn't match — not a crash)
+- `GET /api/score/%20` or empty/whitespace param → 400 `{ error: "address required" }` (not a crash)
 - Very long address (>500 chars) → 400 with error "address too long"
 - Special characters in address → properly URL-decoded and handled
 - Rate limiting: >10 requests/second → 429 Too Many Requests
 - Gemini timeout: if Gemini doesn't respond in 10s → fetcher returns null, other factors still scored
 **Automated acceptance (part of `npm test` — always runs in MOCK_MODE=true):**
-- Empty address → handled (404 or 400)
+- Missing param (`GET /api/score/`) → 404 (Hono route doesn't match)
+- Whitespace param (`GET /api/score/%20`) → 400 `{ error: "address required" }`
 - Oversized address (501 chars) → 400
 - Address with Unicode → properly decoded
 - Gemini timeout simulation → returns null FetcherResult, doesn't throw
@@ -792,7 +805,7 @@ curl -s "http://localhost:3333/api/score/A94%20VP03" | jq '{total, grade, mock}'
 **Automated tests (add to existing test files — all run in MOCK_MODE=true):**
 
 Add to tests/server.test.ts:
-1. Empty address → handled (404 or 400)
+1. `GET /api/score/%20` (whitespace) → 400 `{ error: "address required" }` (route matches, param is whitespace-only)
 2. Oversized address (501 chars) → 400
 3. Address with Unicode → properly decoded
 
@@ -831,6 +844,8 @@ async function callWithTimeout<T>(fn: () => Promise<T>, timeoutMs: number): Prom
 app.get("/api/score/:address", async (c) => {
   const raw = c.req.param("address");
   const address = decodeURIComponent(raw).trim();
+  // Note: GET /api/score/ (no param) never reaches here — Hono routing returns 404
+  // Note: GET /api/score/%20 (whitespace-only) is caught here → 400
   if (!address) return c.json({ error: "address required" }, 400);
   if (address.length > 500) return c.json({ error: "address too long" }, 400);
   // ...

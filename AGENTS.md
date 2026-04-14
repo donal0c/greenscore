@@ -170,8 +170,8 @@ tools: [{ googleSearch: {} } as any]
 - No per-address SEAI BER API exists (it's an ASP.NET web form)
 - Use Gemini Search for area-level statistics (county from Nominatim `address.county` field)
 - BER extraction rule: try `extractJSON()` first → if fails, extract first `/\b(\d+)%/` match from text → if none, use default 31
-- BER raw score = the `pct_a_b_rated` number (e.g. 31% → raw score 31, mapped via scoring tiers)
-- Fallback: national average C2, pct_a_b_rated = 31
+- BER scoring: `pct_a_b_rated` = raw % from Gemini (internal only). `rawScore` in the API response = mapped 0-100 sustainability score (e.g. pct_a_b_rated=32 → 30-49% tier → rawScore=70). The word "rawScore" in API responses ONLY refers to this mapped 0-100 value, never to pct_a_b_rated directly.
+- Fallback: national average C2, pct_a_b_rated = 31 → 30-49% tier → rawScore = 70
 
 ### Air Quality — EPA WFS
 
@@ -230,6 +230,8 @@ PORT=3333                                              # Server port
 - If ALL factors fail: return HTTP 503 with `{ error: "all data sources unavailable" }`
 - There is NO "all null = score 0" path — all-null always maps to HTTP 503
 - If geocoding fails: HTTP 400 with `{ error: "address not found" }`
+- `GET /api/score/` (no param) → 404 (Hono route doesn't match — never reaches handler)
+- `GET /api/score/%20` (whitespace param) → 400 `{ error: "address required" }` (handler trims and checks)
 
 ---
 

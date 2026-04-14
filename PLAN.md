@@ -27,14 +27,18 @@ No per-address BER API exists. The SEAI NDBER tool is an ASP.NET web form, not a
 - Attempt `extractJSON()` on the response — if it returns a valid object with numeric `pct_a_b_rated`, use it
 - If JSON extraction fails, extract the first number matching `/\b(\d+)%/` from the response text → use as `pct_a_b_rated`
 - If no number found, use national default: `pct_a_b_rated = 31`
-- BER raw score = tier mapping from pct_a_b_rated (e.g. 31% → 30-49% tier → raw score 70)
-- Fallback if Gemini fails entirely: `{ pct_a_b_rated: 31, avg_ber_rating: "C2" }` (national average)
+**BER scoring terminology:**
+- `pct_a_b_rated` = the raw percentage from Gemini (e.g. 32 = 32% A/B rated) — **internal data, not exposed in the API response**
+- `rawScore` (in the API response) = the **mapped 0-100 sustainability score** produced by applying tiers to `pct_a_b_rated`:
+  - ≥50% → rawScore 90, 30–49% → rawScore 70, 15–29% → rawScore 55, <15% → rawScore 40
+- Example (Blackrock): `pct_a_b_rated = 32` → 30–49% tier → `rawScore = 70` → `weightedScore = 70×0.25 = 17.5`
+- Fallback if Gemini fails entirely: `pct_a_b_rated = 31` (national average) → 30–49% tier → `rawScore = 70`
 
 **Scoring logic:**
 - Prompt Gemini Search for BER distribution in the address area (county from Nominatim `address.county` field)
 - Parse the estimated % of A/B rated homes in the area
-- Map to score: ≥50% A/B → 90, 30–49% → 70, 15–29% → 55, <15% → 40
-- Fallback if Gemini fails entirely: `pct_a_b_rated = 31`, score = 70 (national average maps to 30–49% tier)
+- Map to score: ≥50% A/B → rawScore 90, 30–49% → rawScore 70, 15–29% → rawScore 55, <15% → rawScore 40
+- Fallback if Gemini fails entirely: `pct_a_b_rated = 31` (national average), rawScore = 70 (30–49% tier)
 
 **National baseline (real data as of Q2 2025):**
 - National average BER: C2
@@ -307,8 +311,8 @@ GEMINI_MODEL=gemini-2.5-flash
 ```bash
 MOCK_MODE=true npx tsx src/server.ts
 curl "http://localhost:3333/api/score/Blackrock%20Dublin"
-# Expected: { total: ~73, grade: "B", mock: true }
-# (total ~73 = grade B, since A requires >= 80)
+# Expected: { total: ~72, grade: "B", mock: true }
+# (total ~72 = grade B, since A requires >= 80)
 ```
 
 Mock fixtures are fixed — tests are deterministic against them. Real API calls may return slightly different values depending on current data.
