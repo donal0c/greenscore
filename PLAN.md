@@ -76,7 +76,7 @@ Prompt returns named amenities by category. Do NOT use Gemini's walkability_scor
 - Each of 7 categories counts: supermarkets, schools, parks, pharmacies, cafes_restaurants, healthcare, gyms
 - Each category with ≥1 result → +1 point (max 7 points)
 - Bonus: if any of the above has ≥5 results → additional +0.5 point per category
-- Map to 0–100 using formula: `score = Math.round(points / 10.5 * 100 + 5)` (examples: 0 cats→55, 3→34, 7→72, 7+4 bonuses→91)
+- Map to 0–100 using formula: `score = Math.round(points / 10.5 * 100 + 5)` (examples: 0 cats→5, 3→34, 7→72, 7+4 bonuses→91)
 - If Gemini returns prose instead of JSON → attempt keyword extraction, fallback to 40
 
 ---
