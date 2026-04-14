@@ -136,6 +136,8 @@ export interface ScoreResponse {
   availableFactors: number; // always 5
   mock: boolean;
   durationMs: number;
+  error?: string;          // set when all factors fail (HTTP 503 path)
+  degraded?: boolean;      // true when some (not all) factors failed
 }
 ```
 
@@ -166,6 +168,7 @@ Bead greenscore-v2-b1 must be complete (types, coordinates, proj4 working).
 - `fixtures/gemini_transport_blackrock.json` — Real Gemini Maps transport response for Blackrock (from research).
 - `fixtures/gemini_transport_prose.json` — Plain text (non-JSON) transport response to test prose fallback.
 - `fixtures/gemini_ber_blackrock.json` — Real Gemini Search BER response for Blackrock area (from research).
+- `fixtures/gemini_ber_fallback.json` — Prose response with no parseable number (tests the pct_a_b_rated = 31 default path).
 - `fixtures/epa_stations.json` — Real EPA station list (subset, from research).
 - `tests/fetchers.test.ts` — Unit tests for all fetchers in mock mode.
 
@@ -496,7 +499,7 @@ Bead greenscore-v2-b1 (types). Does NOT need fetchers working.
 - `computeScore` with 4 of 5 factors present → weights normalised to sum to 1.0, `scoredFactors: 4`
 - Flood: 0 features → score 100 (no flood zone = best score)
 - Flood: fluvial features > 0 → score 40; coastal > 0 → score 60; both > 0 → score 20
-- BER: `pct_a_b_rated >= 50` → score 90; 30–49 → 70; 15–29 → 55; <15 → 40; null → 50
+- BER: `pct_a_b_rated >= 50` → score 90; 30–49 → 70; 15–29 → 55; <15 → 40; null → 70 (pct_a_b_rated = 31 default → 30–49% tier)
 - Walkability: 7/7 categories with results → ~100; 0/7 → 10
 - Transport: DART/rail present → base 70 (+bus bonus up to 20 → max 90); specific bus only → 20; generic bus only → 10; nothing → 0
 - AirQuality: station ≤5km + Rural classification → 90; station >20km → 80; null → 70
@@ -519,13 +522,13 @@ Bead greenscore-v2-b1 (types). Does NOT need fetchers working.
 10. BER: pct_a_b_rated = 35 → 70
 11. BER: pct_a_b_rated = 20 → 55
 12. BER: pct_a_b_rated = 10 → 40
-13. BER: null → 50 (fallback)
+13. BER: null → 70 (pct_a_b_rated = 31 national default → 30–49% tier → 70)
 14. Walkability: 7 categories filled → ≥90
 15. Walkability: 3 categories filled → ~60
 16. Walkability: 0 categories → 10
-17. Transport: 1 DART station → ≥85
-18. Transport: bus routes only (non-generic) → ~35
-19. Transport: empty arrays → 5
+17. Transport: 1 DART station only → 70
+18. Transport: specific bus routes only (no train) → 20
+19. Transport: empty arrays → 0
 20. AirQuality: distance 3km, Area=Suburban → 75
 21. AirQuality: distance 25km → 80
 22. AirQuality: null → 70
@@ -662,13 +665,13 @@ Expected JSON output (mock mode):
 {
   "address": "Blackrock Dublin",
   "displayName": "Blackrock, Dún Laoghaire-Rathdown, County Dublin...",
-  "total": 78,
+  "total": 73,
   "grade": "B",
   "factors": [
     { "name": "BER / Energy", "weight": 0.25, "rawScore": 70, "weightedScore": 17.5, "error": null },
-    { "name": "Flood Risk", "weight": 0.20, "rawScore": 20, "weightedScore": 4, "error": null },
+    { "name": "Flood Risk", "weight": 0.20, "rawScore": 40, "weightedScore": 8.0, "error": null },
     { "name": "Walkability", "weight": 0.25, "rawScore": 95, "weightedScore": 23.75, "error": null },
-    { "name": "Public Transport", "weight": 0.20, "rawScore": 90, "weightedScore": 18, "error": null },
+    { "name": "Public Transport", "weight": 0.20, "rawScore": 80, "weightedScore": 16.0, "error": null },
     { "name": "Air Quality", "weight": 0.10, "rawScore": 75, "weightedScore": 7.5, "error": null }
   ],
   "scoredFactors": 5,
@@ -678,7 +681,7 @@ Expected JSON output (mock mode):
 }
 ```
 
-Note: total 78 → grade "B" (grade B = 65–79). Blackrock has DART station (score 70 base + 20 for generic bus = 90). Flood score is low (75 fluvial features → score 20). Total is still high due to excellent walkability and transport.
+Note: total 73 → grade "B" (grade B = 65–79). Blackrock has DART station + generic bus (score 70 + 10 = 80). Flood: 75 fluvial features → inFloodZone: true → score 40. Total: 17.5 + 8.0 + 23.75 + 16.0 + 7.5 = 72.75 → Math.round = 73.
 
 ### Implementation Notes
 

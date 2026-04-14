@@ -56,13 +56,13 @@ GET /api/score/Blackrock%20Dublin
 {
   "address": "Blackrock Dublin",
   "displayName": "Blackrock, Dún Laoghaire-Rathdown, County Dublin, Leinster, Ireland",
-  "total": 74,
+  "total": 73,
   "grade": "B",
   "factors": [
     { "name": "BER / Energy",      "weight": 0.25, "rawScore": 70, "weightedScore": 17.5, "error": null },
-    { "name": "Flood Risk",        "weight": 0.20, "rawScore": 20, "weightedScore": 4.0,  "error": null },
+    { "name": "Flood Risk",        "weight": 0.20, "rawScore": 40, "weightedScore": 8.0,  "error": null },
     { "name": "Walkability",       "weight": 0.25, "rawScore": 95, "weightedScore": 23.75,"error": null },
-    { "name": "Public Transport",  "weight": 0.20, "rawScore": 90,"weightedScore": 18.0, "error": null },
+    { "name": "Public Transport",  "weight": 0.20, "rawScore": 80,"weightedScore": 16.0, "error": null },
     { "name": "Air Quality",       "weight": 0.10, "rawScore": 75, "weightedScore": 7.5,  "error": null }
   ],
   "scoredFactors": 5,
@@ -72,7 +72,7 @@ GET /api/score/Blackrock%20Dublin
 }
 ```
 
-Note: total 74 = grade B (A requires ≥ 80). Blackrock has 75 CFRAM fluvial features so flood score is low (20). Transport score is 90 (DART + generic bus). Walkability is high due to dense amenities.
+Note: total 73 = grade B (A requires ≥ 80). Blackrock has 75 CFRAM fluvial features (inFloodZone: true) so flood score is 40. Transport score is 80 (DART + generic bus = 70 + 10). Total: 17.5 + 8.0 + 23.75 + 16.0 + 7.5 = 72.75 → Math.round = 73.
 
 ---
 
@@ -170,11 +170,9 @@ Fixture files:
 ```bash
 MOCK_MODE=true npx tsx src/server.ts
 curl "http://localhost:3333/api/score/Blackrock%20Dublin"
-# Returns: { total: ~78, grade: "B", mock: true }
+# Returns: { total: ~73, grade: "B", mock: true }
 # (grade B = 65-79; A requires >= 80)
 ```
-curl "http://localhost:3333/api/score/Blackrock%20Dublin"
-# Returns: { total: ~78, grade: "B", mock: true }
 # (grade B = 65-79; A requires >= 80)
 ```
 

@@ -84,6 +84,7 @@ fixtures/
   gemini_transport_blackrock.json
   gemini_transport_prose.json
   gemini_ber_blackrock.json
+  gemini_ber_fallback.json      (prose response with no parseable number — tests pct_a_b_rated = 31 default path)
   epa_stations.json
 
 tests/
@@ -225,7 +226,7 @@ PORT=3333                                              # Server port
 ## Error Handling Policy
 
 - If a factor's API fails: EXCLUDE it from scoring, renormalise remaining weights to sum to 1.0
-- If SOME factors fail: include `degraded: true` + `scoredFactors: N` in response
+- If SOME factors fail: include `degraded: true` + `scoredFactors: N` in response (`degraded` is a boolean field on ScoreResponse, set to true whenever scoredFactors < availableFactors)
 - If ALL factors fail: return HTTP 503 with `{ error: "all data sources unavailable" }`
 - There is NO "all null = score 0" path — all-null always maps to HTTP 503
 - If geocoding fails: HTTP 400 with `{ error: "address not found" }`

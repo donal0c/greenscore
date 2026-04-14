@@ -19,7 +19,7 @@ GreenScore = (BER × 0.25) + (Flood × 0.20) + (Walkability × 0.25) + (Transpor
 
 **Data source:** Gemini Search grounding (Google Search tool)
 
-No per-address BER API exists. The SEAI NDBER tool is an ASP.NET web form, not a REST API. Instead we use Gemini Search to retrieve area-level BER statistics, supplemented by Eircode routing key heuristics.
+No per-address BER API exists. The SEAI NDBER tool is an ASP.NET web form, not a REST API. Instead we use Gemini Search to retrieve area-level BER statistics.
 
 **BER extraction rule (deterministic):**
 - Gemini Search prompt: `"What percentage of homes in {county}, Ireland are rated A or B on the BER scale?"`
@@ -31,11 +31,10 @@ No per-address BER API exists. The SEAI NDBER tool is an ASP.NET web form, not a
 - Fallback if Gemini fails entirely: `{ pct_a_b_rated: 31, avg_ber_rating: "C2" }` (national average)
 
 **Scoring logic:**
-- Prompt Gemini Search for BER distribution in the address area (county or Eircode routing key)
+- Prompt Gemini Search for BER distribution in the address area (county from Nominatim `address.county` field)
 - Parse the estimated % of A/B rated homes in the area
 - Map to score: ≥50% A/B → 90, 30–49% → 70, 15–29% → 55, <15% → 40
-- Fallback if Gemini fails: use national average (C2 → score 50)
-- If Eircode routing key is available: newer Dublin postcodes (D18, D4) score higher
+- Fallback if Gemini fails entirely: `pct_a_b_rated = 31`, score = 70 (national average maps to 30–49% tier)
 
 **National baseline (real data as of Q2 2025):**
 - National average BER: C2
@@ -223,7 +222,7 @@ scoring.ts: computeScore(results)
   → Compute weighted total
   → Assign grade (A/B/C/D/F)
         ↓
-Response: { address, total, grade, factors[], scored_factors, available_factors }
+Response: { address, total, grade, factors[], scoredFactors, availableFactors }
 ```
 
 ---
