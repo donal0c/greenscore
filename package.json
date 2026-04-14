@@ -5,16 +5,21 @@
   "type": "module",
   "scripts": {
     "dev": "MOCK_MODE=true npx tsx src/server.ts",
-    "start": "npx tsx src/server.ts"
+    "start": "npx tsx src/server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@google/genai": "^0.7.0",
+    "@google/genai": "^1.50.0",
     "@hono/node-server": "^1.19.14",
     "hono": "^4.3.0"
   },
   "devDependencies": {
+    "@types/jsdom": "^28.0.1",
     "@types/node": "^20.0.0",
+    "jsdom": "^29.0.2",
     "tsx": "^4.0.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "vitest": "^4.1.4"
   }
 }

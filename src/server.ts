@@ -1,46 +1,73 @@
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
-import { readFileSync } from 'fs';
-import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
-import { fetchBer, fetchFloodRisk, fetchWalkability, fetchTransport, fetchAirQuality } from './fetchers.js';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  fetchAirQuality,
+  fetchBer,
+  fetchFloodRisk,
+  fetchTransport,
+  fetchWalkability,
+} from './fetchers.js';
 import { computeScore } from './scoring.js';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
+const modulePath = fileURLToPath(import.meta.url);
+const __dirname = dirname(modulePath);
+const projectRoot = join(__dirname, '..');
 const PORT = parseInt(process.env.PORT ?? '3333', 10);
-const MOCK_MODE = process.env.MOCK_MODE === 'true';
 
-const app = new Hono();
+function readPublicFile(filename: string): string {
+  return readFileSync(join(projectRoot, 'public', filename), 'utf-8');
+}
 
-// Serve UI
-app.get('/', (c) => {
-  const html = readFileSync(join(__dirname, '..', 'public', 'index.html'), 'utf-8');
-  return c.html(html);
-});
+export function createApp(): Hono {
+  const app = new Hono();
 
-// Score endpoint
-app.get('/api/score/:address', async (c) => {
-  const address = decodeURIComponent(c.req.param('address'));
-  if (!address) {
-    return c.json({ error: 'Address required' }, 400);
-  }
+  app.get('/', (c) => c.html(readPublicFile('index.html')));
 
-  try {
-    const [ber, flood, walk, transport, air] = await Promise.all([
-      fetchBer(address),
-      fetchFloodRisk(address),
-      fetchWalkability(address),
-      fetchTransport(address),
-      fetchAirQuality(address),
-    ]);
+  app.get('/app.js', (c) => {
+    c.header('Content-Type', 'application/javascript; charset=utf-8');
+    return c.body(readPublicFile('app.js'));
+  });
 
-    const result = computeScore(address, ber, flood, walk, transport, air);
-    return c.json(result);
-  } catch (err) {
-    console.error('Score error:', err);
-    return c.json({ error: 'Failed to compute score', detail: String(err) }, 500);
-  }
-});
+  app.get('/api/score/:address', async (c) => {
+    const address = decodeURIComponent(c.req.param('address')).trim();
+    if (!address) {
+      return c.json({ error: 'Address required' }, 400);
+    }
 
-console.log(`🌿 GreenScore running on http://localhost:${PORT} [MOCK_MODE=${MOCK_MODE}]`);
-serve({ fetch: app.fetch, port: PORT });
+    try {
+      const [ber, flood, walkability, transport, airQuality] = await Promise.all([
+        fetchBer(address),
+        fetchFloodRisk(address),
+        fetchWalkability(address),
+        fetchTransport(address),
+        fetchAirQuality(address),
+      ]);
+
+      const result = computeScore(address, ber, flood, walkability, transport, airQuality);
+      return c.json(result);
+    } catch (error) {
+      console.error('Score error:', error);
+      return c.json({ error: 'Failed to compute score', detail: String(error) }, 500);
+    }
+  });
+
+  return app;
+}
+
+export function startServer(port = PORT) {
+  const app = createApp();
+  console.log(
+    `GreenScore running on http://localhost:${port} [MOCK_MODE=${process.env.MOCK_MODE === 'true'}]`,
+  );
+  return serve({ fetch: app.fetch, port });
+}
+
+const isDirectRun =
+  typeof process.argv[1] === 'string' && resolve(process.argv[1]) === resolve(modulePath);
+
+if (isDirectRun) {
+  startServer();
+}
