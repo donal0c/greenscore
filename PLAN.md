@@ -221,7 +221,7 @@ scoring.ts: computeScore(results)
   → Compute weighted total
   → Assign grade (A/B/C/D/F)
         ↓
-Response: { address, total, grade, factors[], scoredFactors, availableFactors }
+Response: { address, displayName, total, grade, factors[], scoredFactors, availableFactors, mock, durationMs, degraded? }
 ```
 
 ---
