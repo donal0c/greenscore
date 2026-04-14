@@ -1,3 +1,14 @@
+## Prerequisites (Human Setup)
+Before Codex can build this, a human must:
+1. Copy .env.example to .env
+2. Set GOOGLE_APPLICATION_CREDENTIALS to the path of a valid GCP service account JSON
+   (On Donal's machine: ~/gcp-keys/vertexai.json)
+3. The service account must have access to Vertex AI on project alludiumai-backend
+
+For development without credentials, set MOCK_MODE=true to use fixture data.
+
+---
+
 # GreenScore — Ireland Property Sustainability Rating (POC)
 
 > A 0–100 sustainability score for any Irish address or Eircode, combining building energy performance, flood risk, walkability, public transport access, and air quality.
@@ -204,3 +215,7 @@ open http://localhost:8080
 ## Environment Variables
 
 See `.env.example` for all required vars.
+
+## Running with Mock Data (for development/testing)
+Set `MOCK_MODE=true` in your .env to use fixture data instead of live APIs.
+This allows building and testing the full UI without Gemini credentials or network access.
