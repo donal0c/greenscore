@@ -76,12 +76,7 @@ Prompt returns named amenities by category. Do NOT use Gemini's walkability_scor
 - Each of 7 categories counts: supermarkets, schools, parks, pharmacies, cafes_restaurants, healthcare, gyms
 - Each category with ≥1 result → +1 point (max 7 points)
 - Bonus: if any of the above has ≥5 results → additional +0.5 point per category
-- Map to 0–100:
-  - 7/7 categories + bonuses → 100
-  - 5–6/7 → 80
-  - 3–4/7 → 60
-  - 1–2/7 → 35
-  - 0/7 → 10
+- Map to 0–100 using formula: `score = Math.round(points / 10.5 * 100 + 5)` (examples: 0 cats→55, 3→34, 7→72, 7+4 bonuses→91)
 - If Gemini returns prose instead of JSON → attempt keyword extraction, fallback to 40
 
 ---
@@ -155,11 +150,11 @@ export function wgs84ToIrishGrid(lat: number, lon: number): { easting: number; n
 Rules:
 1. Each fetcher catches its own errors and returns `{ data: null, error: string, mock: boolean }`
 2. The scoring engine accepts null data from fetchers
-3. If a factor's data is null (API failed), it is EXCLUDED from scoring and remaining weights are renormalised to sum to 1.0
-4. The response includes `{ availableFactors: 5, scoredFactors: N, degraded: true }` when some factors failed
-5. If ALL factors fail → return HTTP 503 with `{ error: "all data sources unavailable" }`
-6. If geocoding fails → return HTTP 400 ("address not found")
-7. There is NO "all null = score 0 / grade F" path — all-null maps to HTTP 503, not a scored result
+3. If a factor's data is null (API failed), use its **fallback rawScore**: BER→70, AirQuality→70, Walkability→50, Transport→0, Flood→70. Weights are NEVER renormalised. `scoredFactors` always = 5.
+4. The response includes `{ availableFactors: 5, scoredFactors: 5, degraded: true }` when any factor used a fallback.
+5. If geocoding fails → return HTTP 400 ("address not found")
+6. If a server/network error prevents all scoring → return HTTP 503
+7. There is NO "all null = 503" path. All-null still returns a degraded score using all fallbacks.
 
 ---
 
@@ -216,7 +211,7 @@ Promise.allSettled([               ← PARALLEL, all 5 at once
   fetchFloodRisk(easting, northing),
   fetchWalkability(address),
   fetchTransport(address),
-  fetchBer(address),
+  fetchBer(county),
   fetchAirQuality(easting, northing)
 ])
         ↓

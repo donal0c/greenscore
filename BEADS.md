@@ -141,8 +141,7 @@ export interface ScoreResponse {
   availableFactors: number; // always 5
   mock: boolean;
   durationMs: number;
-  error?: string;          // set when all factors fail (HTTP 503 path)
-  degraded?: boolean;      // true when some (not all) factors failed
+  degraded?: boolean;      // true when any factor used a fallback value
 }
 ```
 
@@ -186,7 +185,7 @@ Bead greenscore-v2-b1 must be complete (types, coordinates, proj4 working).
 - `fetchFloodRisk` with a rural coord that has 0 features returns `{ inFloodZone: false, fluvialFeatures: 0, coastalFeatures: 0 }`
 - `fetchWalkability("Blackrock Dublin")` mock returns object with `supermarkets`, `schools`, `parks` arrays populated
 - `fetchTransport("Blackrock Dublin")` mock returns object with `train_stations` array containing at least 1 DART entry
-- `fetchBer("Blackrock Dublin")` mock returns object with `pct_a_b_rated` as a number
+- `fetchBer("County Dublin")` mock returns object with `pct_a_b_rated` as a number
 - `fetchAirQuality` with Blackrock Irish Grid returns raw station data: `{ nearestStation: 'Dun Laoghaire', distanceKm: ~3.8, areaClassification: 'Suburban', stationClassification: 'Background' }`
 - All fetchers: if `MOCK_MODE=true`, load from fixtures — no real HTTP calls
 - All fetchers: if API call throws, return `FetcherResult` with `data: null` and descriptive `error` string
@@ -506,12 +505,12 @@ Bead greenscore-v2-b1 (types). Does NOT need fetchers working.
 - `computeScore` with Blackrock mock inputs returns `total: 72`, `grade: "B"` (grade B = 65–79)
   - BER rawScore=70 (pct_a_b_rated=32 → 30-49% tier), Flood rawScore=40, Walkability rawScore=91, Transport rawScore=80, Air rawScore=75
   - Breakdown: 70×0.25=17.5, 40×0.20=8.0, 91×0.25=22.75, 80×0.20=16.0, 75×0.10=7.5 → total 71.75 → Math.round=72
-- `computeScore` with all null inputs returns `{ error: "all data sources unavailable", scoredFactors: 0 }` — the server layer maps this to HTTP 503
-- `computeScore` with 4 of 5 factors present → weights normalised to sum to 1.0, `scoredFactors: 4`
+- `computeScore` with all null inputs → uses all fallback scores, returns `{ total, grade, scoredFactors: 5, degraded: true }` (no error, no 503)
+- `computeScore` with any null factor → uses per-factor fallback score, `scoredFactors: 5`, `degraded: true`. Weights are NEVER renormalised.
 - Flood: 0 features → score 100 (no flood zone = best score)
 - Flood: fluvial features > 0 → score 40; coastal > 0 → score 60; both > 0 → score 20
 - BER: `pct_a_b_rated >= 50` → score 90; 30–49 → 70; 15–29 → 55; <15 → 40; null → 70 (pct_a_b_rated = 31 default → 30–49% tier)
-- Walkability: 7/7 categories with results → ~100; 0/7 → 10
+- Walkability: 7/7 categories with results → ~72 (no bonuses); 7+4 bonuses → 91; 0/7 → 5
 - Transport: DART/rail present → base 70 (+bus bonus up to 20 → max 90); specific bus only → 20; generic bus only → 10; nothing → 0
 - AirQuality: station ≤5km + Rural classification → 90; station >20km → 80; null → 70
 - Grade thresholds: A≥80, B≥65, C≥50, D≥35, F<35
@@ -522,8 +521,8 @@ Bead greenscore-v2-b1 (types). Does NOT need fetchers working.
 **Unit tests (tests/scoring.test.ts):**
 
 1. Score all factors → total in expected range
-2. One null factor → remaining weights renormalised, scoredFactors = 4
-3. All null factors → `computeScore` returns `{ error: "all data sources unavailable", scoredFactors: 0 }` (server maps to HTTP 503)
+2. One null factor → uses fallback score for that factor, scoredFactors: 5, degraded: true
+3. ALL data sources null → still returns a score using all fallbacks, degraded: true, scoredFactors: 5 (NOT 503)
 4. Flood: 0 features → 100
 5. Flood: fluvial only → 40
 6. Flood: coastal only → 60
@@ -535,7 +534,7 @@ Bead greenscore-v2-b1 (types). Does NOT need fetchers working.
 12. BER: pct_a_b_rated = 10 → 40
 13. BER: null → 70 (pct_a_b_rated = 31 national default → 30–49% tier → 70)
 14. Walkability: 7 categories filled → ≥90
-15. Walkability: 3 categories filled → ~60
+15. Walkability: 3 categories filled → ~34
 16. Walkability: 0 categories → 10
 17. Transport: 1 DART station only → 70
 18. Transport: specific bus routes only (no train) → 20
@@ -545,7 +544,7 @@ Bead greenscore-v2-b1 (types). Does NOT need fetchers working.
 22. AirQuality: null → 70
 23. Grade: 80 → A, 79 → B, 65 → B, 64 → C, 50 → C, 49 → D, 35 → D, 34 → F, 20 → F, 19 → F
     (Grade bands: A≥80, B≥65, C≥50, D≥35, F<35 — no E grade)
-24. Weight normalisation: if 1 factor is null, remaining 4 weights must sum to exactly 1.0
+24. Fallback-on-null: if a factor is null, it uses its fallback rawScore (BER→70, AirQuality→70, Walkability→50, Transport→0, Flood→70). Weights are never renormalised. scoredFactors always = 5.
 
 ### Validation Steps
 
@@ -556,16 +555,13 @@ npx tsc --noEmit
 
 ### Implementation Notes
 
-**Weight normalisation:**
+**Fallback-on-null (weights are fixed, never renormalised):**
 ```typescript
 const WEIGHTS = { ber: 0.25, flood: 0.20, walkability: 0.25, transport: 0.20, airQuality: 0.10 };
+const FALLBACKS = { ber: 70, flood: 70, walkability: 50, transport: 0, airQuality: 70 };
 
-function normaliseWeights(availableFactors: string[]): Record<string, number> {
-  const total = availableFactors.reduce((sum, f) => sum + WEIGHTS[f], 0);
-  return Object.fromEntries(
-    availableFactors.map(f => [f, WEIGHTS[f] / total])
-  );
-}
+// When a fetcher returns null, substitute the fallback rawScore.
+// Weights are always fixed — do NOT renormalise.
 ```
 
 **Walkability scoring from category counts:**
@@ -579,7 +575,7 @@ function scoreWalkability(data: WalkabilityData | null): number {
     if (arr.length >= 1) points += 1;
     if (arr.length >= 5) points += 0.5; // bonus
   }
-  // points: 0 → 10, 3 → 55, 5 → 75, 7 → 90, 7+ bonuses → 100
+  // points: 0 → 5, 3 → 34, 7 → 72, 9 (7 cats + 4 bonuses) → 91
   const max = 7 + 7 * 0.5; // = 10.5
   return Math.min(100, Math.round((points / max) * 100 + 5));
 }
@@ -786,7 +782,7 @@ export GOOGLE_APPLICATION_CREDENTIALS=~/gcp-keys/vertexai.json
 MOCK_MODE=false npx tsx src/server.ts &
 
 curl -s "http://localhost:3333/api/score/Blackrock%20Dublin" | jq '{total, grade, mock, scoredFactors}'
-# Expected: { total: 40-95, grade: A/B/C, mock: false, scoredFactors: 4-5 }
+# Expected: { total: 40-95, grade: A/B/C, mock: false, scoredFactors: 5 }
 
 curl -s "http://localhost:3333/api/score/Enniscorthy%20Wexford" | jq '.factors[] | select(.name == "Flood Risk")'
 # Expected: rawScore: 100 (0 CFRAM features = no flood zone)
