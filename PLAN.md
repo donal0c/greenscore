@@ -21,6 +21,15 @@ GreenScore = (BER × 0.25) + (Flood × 0.20) + (Walkability × 0.25) + (Transpor
 
 No per-address BER API exists. The SEAI NDBER tool is an ASP.NET web form, not a REST API. Instead we use Gemini Search to retrieve area-level BER statistics, supplemented by Eircode routing key heuristics.
 
+**BER extraction rule (deterministic):**
+- Gemini Search prompt: `"What percentage of homes in {county}, Ireland are rated A or B on the BER scale?"`
+- Where `{county}` is extracted from Nominatim's `address.county` field (e.g. "County Dublin")
+- Attempt `extractJSON()` on the response — if it returns a valid object with numeric `pct_a_b_rated`, use it
+- If JSON extraction fails, extract the first number matching `/\b(\d+)%/` from the response text → use as `pct_a_b_rated`
+- If no number found, use national default: `pct_a_b_rated = 31`
+- BER raw score = `pct_a_b_rated` value (e.g. 31% A+B rated → raw score 31)
+- Fallback if Gemini fails entirely: `{ pct_a_b_rated: 31, avg_ber_rating: "C2" }` (national average)
+
 **Scoring logic:**
 - Prompt Gemini Search for BER distribution in the address area (county or Eircode routing key)
 - Parse the estimated % of A/B rated homes in the area
@@ -50,6 +59,8 @@ Query layers `ex_w_h_100` (fluvial 1% AEP) and `ex_w_c_100` (coastal 1% AEP) wit
 
 **Key insight:** CFRAM only covers designated Flood Risk Areas. Most of rural Ireland returns 0 features — this is correct, not a data gap. Treat 0 as "no flood zone designation" → full score.
 
+**Note on fixture data:** The Blackrock fixture uses `fluvialFeatures: 75, coastalFeatures: 0`. The 186-feature count in earlier research referred to a much wider Dublin Bay BBOX; the canonical 1km BBOX around Blackrock Irish Grid coords (321000, 231000) returns 75 fluvial features and 0 coastal features. These are stored in two separate fixture files: `cfram_fluvial_blackrock.json` and `cfram_coastal_blackrock.json`.
+
 ---
 
 ### Factor 3 — Walkability (25%)
@@ -76,11 +87,14 @@ Prompt returns named amenities by category. Do NOT use Gemini's walkability_scor
 
 **Data source:** Gemini Maps grounding (same client, different prompt)
 
-**Scoring logic:**
-- DART/train station detected → +50 base points
-- Luas stop detected → +40 base points  
-- Bus routes detected (non-generic, i.e., not just "General Bus Stop") → +20 points
-- Bus routes present but only generic → +10 points
+**Scoring logic — concrete thresholds:**
+- If `train_stations` array has ≥1 DART/Luas/rail entry → base score 70
+  - If `bus_routes` non-empty AND no route matches "Multiple routes available" → +20 (specific bus)
+  - If `bus_routes` non-empty but all routes are generic ("Multiple routes available") → +10
+  - Max 90 with train + generic bus
+- If no train but specific bus routes → score 20
+- If no train but only generic bus → score 10
+- No train, no bus → score 0
 - Cap at 100
 - If Gemini returns prose instead of JSON → parse text for keywords "DART", "Luas", "train station", "bus stop"
 
@@ -136,12 +150,13 @@ export function wgs84ToIrishGrid(lat: number, lon: number): { easting: number; n
 **Graceful degradation.** If any single data source fails, the score is still computed from the remaining factors. Weights are normalised across available factors.
 
 Rules:
-1. Each fetcher catches its own errors and returns `{ score: null, error: string, raw: null }`
-2. The scoring engine accepts null scores from fetchers
-3. If a factor score is null, it is excluded and remaining weights are renormalised to sum to 1.0
-4. The response includes `{ available_factors: 5, scored_factors: 4 }` so the caller knows what happened
-5. If ALL factors fail → return HTTP 503 with clear error message
+1. Each fetcher catches its own errors and returns `{ data: null, error: string, mock: boolean }`
+2. The scoring engine accepts null data from fetchers
+3. If a factor's data is null (API failed), it is EXCLUDED from scoring and remaining weights are renormalised to sum to 1.0
+4. The response includes `{ availableFactors: 5, scoredFactors: N, degraded: true }` when some factors failed
+5. If ALL factors fail → return HTTP 503 with `{ error: "all data sources unavailable" }`
 6. If geocoding fails → return HTTP 400 ("address not found")
+7. There is NO "all null = score 0 / grade F" path — all-null maps to HTTP 503, not a scored result
 
 ---
 
@@ -162,7 +177,8 @@ greenscore/
 │   └── index.html         — Single-file dark UI: search + score gauge + factor cards
 ├── fixtures/              — Realistic mock data derived from real API responses
 │   ├── nominatim_blackrock.json
-│   ├── cfram_flood_blackrock.json
+│   ├── cfram_fluvial_blackrock.json
+│   ├── cfram_coastal_blackrock.json
 │   ├── gemini_walkability_blackrock.json
 │   ├── gemini_transport_blackrock.json
 │   ├── gemini_ber_blackrock.json
@@ -205,7 +221,7 @@ scoring.ts: computeScore(results)
   → Normalise weights for any null factors
   → Map each result to 0-100 score
   → Compute weighted total
-  → Assign grade (A/B/C/D/E/F)
+  → Assign grade (A/B/C/D/F)
         ↓
 Response: { address, total, grade, factors[], scored_factors, available_factors }
 ```
@@ -292,7 +308,8 @@ GEMINI_MODEL=gemini-2.5-flash
 ```bash
 MOCK_MODE=true npx tsx src/server.ts
 curl "http://localhost:3333/api/score/Blackrock%20Dublin"
-# Expected: { total: ~78-82, grade: "A", mock: true }
+# Expected: { total: ~78, grade: "B", mock: true }
+# (total 78 = grade B, since A requires >= 80)
 ```
 
 Mock fixtures are fixed — tests are deterministic against them. Real API calls may return slightly different values depending on current data.

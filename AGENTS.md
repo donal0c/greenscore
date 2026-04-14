@@ -72,9 +72,17 @@ public/
 
 fixtures/
   nominatim_blackrock.json
-  cfram_flood_blackrock.json
+  nominatim_eircode.json
+  nominatim_invalid.json
+  nominatim_ballinasloe.json
+  cfram_fluvial_blackrock.json      (fluvial layer, 75 features)
+  cfram_coastal_blackrock.json      (coastal layer, 0 features)
+  cfram_flood_rural_empty.json
+  cfram_coastal_rural_empty.json
   gemini_walkability_blackrock.json
+  gemini_walkability_prose.json
   gemini_transport_blackrock.json
+  gemini_transport_prose.json
   gemini_ber_blackrock.json
   epa_stations.json
 
@@ -134,7 +142,8 @@ GET https://www.floodinfo.ie/geoserver/wfs
 ```
 
 - Coordinates MUST be Irish National Grid (EPSG:29903), NOT WGS84
-- Query BOTH `ex_w_h_100` (fluvial) and `ex_w_c_100` (coastal)
+- Query BOTH `ex_w_h_100` (fluvial) and `ex_w_c_100` (coastal) — these are TWO separate requests, each has its own fixture file
+- Blackrock fixture: `cfram_fluvial_blackrock.json` (75 features), `cfram_coastal_blackrock.json` (0 features)
 - **0 features = NOT an error** = no flood zone → score 100
 - `totalFeatures` in response is the count to check
 
@@ -158,7 +167,9 @@ tools: [{ googleSearch: {} } as any]
 ```
 
 - No per-address SEAI BER API exists (it's an ASP.NET web form)
-- Use Gemini Search for area-level statistics (county or Eircode routing key)
+- Use Gemini Search for area-level statistics (county from Nominatim `address.county` field)
+- BER extraction rule: try `extractJSON()` first → if fails, extract first `/\b(\d+)%/` match from text → if none, use default 31
+- BER raw score = the `pct_a_b_rated` number (e.g. 31% → raw score 31, mapped via scoring tiers)
 - Fallback: national average C2, pct_a_b_rated = 31
 
 ### Air Quality — EPA WFS
@@ -208,6 +219,16 @@ GEMINI_PROJECT=alludiumai-backend                      # GCP project ID
 GEMINI_LOCATION=global                                 # Vertex AI location
 PORT=3333                                              # Server port
 ```
+
+---
+
+## Error Handling Policy
+
+- If a factor's API fails: EXCLUDE it from scoring, renormalise remaining weights to sum to 1.0
+- If SOME factors fail: include `degraded: true` + `scoredFactors: N` in response
+- If ALL factors fail: return HTTP 503 with `{ error: "all data sources unavailable" }`
+- There is NO "all null = score 0" path — all-null always maps to HTTP 503
+- If geocoding fails: HTTP 400 with `{ error: "address not found" }`
 
 ---
 

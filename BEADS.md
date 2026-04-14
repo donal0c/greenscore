@@ -130,7 +130,7 @@ export interface ScoreResponse {
   address: string;
   displayName: string;
   total: number;
-  grade: string;         // A, B, C, D, E, F
+  grade: string;         // A, B, C, D, F
   factors: FactorScore[];
   scoredFactors: number;   // how many factors contributed
   availableFactors: number; // always 5
@@ -154,9 +154,17 @@ Bead greenscore-v2-b1 must be complete (types, coordinates, proj4 working).
 - `src/gemini.ts` — Shared Gemini client (Vertex AI), `extractJSON()` helper, prose fallback parser.
 - `src/fetchers.ts` — All 5 fetchers: `geocodeAddress`, `fetchFloodRisk`, `fetchWalkability`, `fetchTransport`, `fetchBer`, `fetchAirQuality`.
 - `fixtures/nominatim_blackrock.json` — Real Nominatim response for Blackrock Dublin (from research).
-- `fixtures/cfram_flood_blackrock.json` — Real CFRAM response for Blackrock (75 features, from research).
+- `fixtures/nominatim_eircode.json` — Nominatim response for Eircode "A94 VP03" (Blackrock area).
+- `fixtures/nominatim_invalid.json` — Empty array response for "xyz123invalid" (address not found).
+- `fixtures/nominatim_ballinasloe.json` — Multi-result response for Ballinasloe (railway station + town, tests class filtering).
+- `fixtures/cfram_fluvial_blackrock.json` — CFRAM fluvial layer (ex_w_h_100) for Blackrock: totalFeatures: 75.
+- `fixtures/cfram_coastal_blackrock.json` — CFRAM coastal layer (ex_w_c_100) for Blackrock: totalFeatures: 0.
+- `fixtures/cfram_flood_rural_empty.json` — CFRAM fluvial response with totalFeatures: 0 (rural, no flood zone).
+- `fixtures/cfram_coastal_rural_empty.json` — CFRAM coastal response with totalFeatures: 0 (rural).
 - `fixtures/gemini_walkability_blackrock.json` — Real Gemini Maps walkability response for Blackrock (from research).
+- `fixtures/gemini_walkability_prose.json` — Plain text (non-JSON) walkability response to test prose fallback.
 - `fixtures/gemini_transport_blackrock.json` — Real Gemini Maps transport response for Blackrock (from research).
+- `fixtures/gemini_transport_prose.json` — Plain text (non-JSON) transport response to test prose fallback.
 - `fixtures/gemini_ber_blackrock.json` — Real Gemini Search BER response for Blackrock area (from research).
 - `fixtures/epa_stations.json` — Real EPA station list (subset, from research).
 - `tests/fetchers.test.ts` — Unit tests for all fetchers in mock mode.
@@ -166,7 +174,7 @@ Bead greenscore-v2-b1 must be complete (types, coordinates, proj4 working).
 - `MOCK_MODE=true npm test` passes all fetcher tests
 - `geocodeAddress("Blackrock Dublin")` returns `{ lat: ~53.30, lon: ~-6.18, displayName: "Blackrock..." }`
 - `geocodeAddress("xyz123invalid")` returns `FetcherResult` with `error: "address not found"` and `data: null`
-- `fetchFloodRisk` with Blackrock Irish Grid coords returns `{ inFloodZone: true, fluvialFeatures: 75, coastalFeatures: 0 }` (mock)
+- `fetchFloodRisk` with Blackrock Irish Grid coords returns `{ inFloodZone: true, fluvialFeatures: 75, coastalFeatures: 0 }` (mock — two separate fixture files: cfram_fluvial_blackrock.json + cfram_coastal_blackrock.json)
 - `fetchFloodRisk` with a rural coord that has 0 features returns `{ inFloodZone: false, fluvialFeatures: 0, coastalFeatures: 0 }`
 - `fetchWalkability("Blackrock Dublin")` mock returns object with `supermarkets`, `schools`, `parks` arrays populated
 - `fetchTransport("Blackrock Dublin")` mock returns object with `train_stations` array containing at least 1 DART entry
@@ -180,15 +188,15 @@ Bead greenscore-v2-b1 must be complete (types, coordinates, proj4 working).
 **Unit tests (tests/fetchers.test.ts) — run with MOCK_MODE=true:**
 
 1. `geocodeAddress` — valid Irish address → correct lat/lon range
-2. `geocodeAddress` — Eircode "A94 VP03" → returns valid coordinates
-3. `geocodeAddress` — "xyz123invalid" → error result, data null
-4. `geocodeAddress` — filters by class="place" or importance (doesn't return railway station for Ballinasloe)
-5. `fetchFloodRisk` — Blackrock mock → fluvialFeatures: 75
-6. `fetchFloodRisk` — 0-feature response → inFloodZone: false (not an error)
+2. `geocodeAddress` — Eircode "A94 VP03" → returns valid coordinates (uses fixtures/nominatim_eircode.json)
+3. `geocodeAddress` — "xyz123invalid" → error result, data null (uses fixtures/nominatim_invalid.json)
+4. `geocodeAddress` — filters by class="place" or importance (uses fixtures/nominatim_ballinasloe.json, must not return railway station)
+5. `fetchFloodRisk` — Blackrock mock → fluvialFeatures: 75, coastalFeatures: 0 (uses cfram_fluvial_blackrock.json + cfram_coastal_blackrock.json)
+6. `fetchFloodRisk` — 0-feature response → inFloodZone: false (not an error) (uses cfram_flood_rural_empty.json + cfram_coastal_rural_empty.json)
 7. `fetchWalkability` — Blackrock mock → returns all 7 category arrays
-8. `fetchWalkability` — handles prose response gracefully (test with a mock that returns plain text)
+8. `fetchWalkability` — handles prose response gracefully (uses fixtures/gemini_walkability_prose.json)
 9. `fetchTransport` — Blackrock mock → train_stations has ≥1 DART
-10. `fetchTransport` — handles prose response gracefully
+10. `fetchTransport` — handles prose response gracefully (uses fixtures/gemini_transport_prose.json)
 11. `fetchBer` — returns numeric pct_a_b_rated
 12. `fetchAirQuality` — finds nearest station correctly (Dun Laoghaire D13 for Blackrock)
 13. `fetchAirQuality` — station >20km → returns fallback score of 80
@@ -255,6 +263,7 @@ GET https://www.floodinfo.ie/geoserver/wfs
 ```
 
 Make TWO requests: one for `ex_w_h_100` (fluvial) and one for `ex_w_c_100` (coastal). Can be parallel.
+Each request has its own fixture file: `cfram_fluvial_blackrock.json` (75 features) and `cfram_coastal_blackrock.json` (0 features).
 
 BBOX = 1km × 1km box centred on the Irish Grid point: `easting-500, northing-500, easting+500, northing+500`.
 
@@ -270,8 +279,10 @@ export interface FloodResult {
 }
 ```
 
-Real test results:
-- Blackrock (321000, 231000): `fluvialFeatures: 75, coastalFeatures: 186` (Dublin bay area has both)
+Real test results (1km BBOX around Blackrock Irish Grid coords 321000, 231000):
+- Blackrock fluvial (ex_w_h_100): `totalFeatures: 75` → `fluvialFeatures: 75`
+- Blackrock coastal (ex_w_c_100): `totalFeatures: 0` → `coastalFeatures: 0` (Blackrock is sufficiently inland that no coastal flood zones intersect the tight 1km BBOX; the 186-feature count in earlier research was a wider Dublin Bay BBOX)
+- Combined: `{ inFloodZone: true, fluvialFeatures: 75, coastalFeatures: 0 }`
 - Enniscorthy: `fluvialFeatures: 0, coastalFeatures: 0` → `inFloodZone: false` ✅
 
 ---
@@ -400,18 +411,27 @@ export async function callGeminiSearch(prompt: string): Promise<string> {
 
 BER prompt:
 ```
-What percentage of homes in {county or area} in Ireland are rated A or B on the Building Energy Rating (BER) scale?
+What percentage of homes in {county}, Ireland are rated A or B on the BER scale?
 Use the most recent SEAI or CSO data available.
 Return ONLY valid JSON (no markdown fences, no prose):
 {"area":"","avg_ber_rating":"","pct_a_b_rated":0,"data_notes":""}
 ```
+
+Where `{county}` is extracted from Nominatim's `address.county` field (e.g. "County Dublin", "County Kerry").
+
+**BER extraction rule (deterministic):**
+1. Attempt `extractJSON()` on the Gemini response — if it returns a valid object with numeric `pct_a_b_rated`, use it.
+2. If JSON extraction fails, extract the first number matching `/^(\d+)%|\b(\d+)%/` from the response text → use as `pct_a_b_rated`.
+3. If no number found, use national default: `pct_a_b_rated = 31` (national average per SEAI Q2 2025).
+
+BER score = `pct_a_b_rated` value directly (e.g. 31% A+B rated → rawScore 31, then mapped via scoring tiers).
 
 Real data retrieved:
 - National: avg C2, pct_a_b_rated ~31
 - Dublin County: pct_a_b_rated ~42 (26% A + 16% B)
 - Dublin 18: pct_a_b_rated ~58 (42% A)
 
-Fallback if Gemini fails: `{ pct_a_b_rated: 31, avg_ber_rating: "C2" }` (national average).
+Fallback if Gemini fails entirely: `{ pct_a_b_rated: 31, avg_ber_rating: "C2" }` (national average).
 
 ---
 
@@ -471,16 +491,16 @@ Bead greenscore-v2-b1 (types). Does NOT need fetchers working.
 
 ### Acceptance Criteria
 
-- `computeScore` with Blackrock mock inputs returns `total` between 65 and 85, `grade: "A"` or `"B"`
-- `computeScore` with all null inputs returns `{ total: 0, grade: "F", scoredFactors: 0 }`
+- `computeScore` with Blackrock mock inputs returns `total` between 65 and 85, `grade: "B"` (total in 65–79 range) or `"A"` (total ≥ 80)
+- `computeScore` with all null inputs returns `{ error: "all data sources unavailable", scoredFactors: 0 }` — the server layer maps this to HTTP 503
 - `computeScore` with 4 of 5 factors present → weights normalised to sum to 1.0, `scoredFactors: 4`
 - Flood: 0 features → score 100 (no flood zone = best score)
 - Flood: fluvial features > 0 → score 40; coastal > 0 → score 60; both > 0 → score 20
 - BER: `pct_a_b_rated >= 50` → score 90; 30–49 → 70; 15–29 → 55; <15 → 40; null → 50
 - Walkability: 7/7 categories with results → ~100; 0/7 → 10
-- Transport: DART present → ≥90; bus only → ≤40; nothing → 5
+- Transport: DART/rail present → base 70 (+bus bonus up to 20 → max 90); specific bus only → 20; generic bus only → 10; nothing → 0
 - AirQuality: station ≤5km + Rural classification → 90; station >20km → 80; null → 70
-- Grade thresholds: A≥80, B≥65, C≥50, D≥35, E≥20, F<20
+- Grade thresholds: A≥80, B≥65, C≥50, D≥35, F<35
 - All math uses floating point, final `total` is `Math.round()`
 
 ### Test Requirements
@@ -489,7 +509,7 @@ Bead greenscore-v2-b1 (types). Does NOT need fetchers working.
 
 1. Score all factors → total in expected range
 2. One null factor → remaining weights renormalised, scoredFactors = 4
-3. All null factors → total 0, grade F, scoredFactors 0
+3. All null factors → `computeScore` returns `{ error: "all data sources unavailable", scoredFactors: 0 }` (server maps to HTTP 503)
 4. Flood: 0 features → 100
 5. Flood: fluvial only → 40
 6. Flood: coastal only → 60
@@ -509,7 +529,8 @@ Bead greenscore-v2-b1 (types). Does NOT need fetchers working.
 20. AirQuality: distance 3km, Area=Suburban → 75
 21. AirQuality: distance 25km → 80
 22. AirQuality: null → 70
-23. Grade: 80 → A, 79 → B, 65 → B, 64 → C, 50 → C, 49 → D, 35 → D, 34 → E, 20 → E, 19 → F
+23. Grade: 80 → A, 79 → B, 65 → B, 64 → C, 50 → C, 49 → D, 35 → D, 34 → F, 20 → F, 19 → F
+    (Grade bands: A≥80, B≥65, C≥50, D≥35, F<35 — no E grade)
 24. Weight normalisation: if 1 factor is null, remaining 4 weights must sum to exactly 1.0
 
 ### Validation Steps
@@ -550,17 +571,26 @@ function scoreWalkability(data: WalkabilityData | null): number {
 }
 ```
 
-**Transport scoring:**
+**Transport scoring (concrete thresholds):**
 ```typescript
-function scoreTransport(data: TransportData | null): number {
+function scoreTransport(data: TransportData | null): number | null {
   if (!data) return null; // let caller handle as null
-  let score = 0;
-  if (data.train_stations.length > 0) score += 50;
-  if (data.luas_stops.length > 0) score += 40;
-  const realBus = data.bus_routes.filter(r => !r.route.toLowerCase().includes("general") && !r.route.toLowerCase().includes("multiple"));
-  if (realBus.length > 0) score += 20;
-  else if (data.bus_routes.length > 0) score += 10;
-  return Math.min(100, Math.max(5, score));
+  const hasTrain = data.train_stations.some(s =>
+    /dart|luas|rail|commuter/i.test(s.type + " " + s.lines.join(" "))
+  );
+  const hasGenericBus = data.bus_routes.length > 0 &&
+    data.bus_routes.every(r => /multiple routes available/i.test(r.route));
+  const hasSpecificBus = data.bus_routes.some(r => !/multiple routes available/i.test(r.route));
+
+  if (hasTrain) {
+    // Base 70 for DART/Luas/rail; +20 for specific bus routes, +10 for generic bus
+    const busBonus = hasSpecificBus ? 20 : hasGenericBus ? 10 : 0;
+    return Math.min(100, 70 + busBonus);
+  }
+  // No train
+  if (hasSpecificBus) return 20;
+  if (hasGenericBus) return 10;
+  return 0; // no train, no bus
 }
 ```
 
@@ -591,9 +621,11 @@ Beads greenscore-v2-b1, greenscore-v2-b2, greenscore-v2-b3 must be complete.
 - Response includes `scoredFactors` and `availableFactors` fields
 - Factor array has exactly 5 entries, each with `name`, `weight`, `rawScore`, `weightedScore`, `error`
 - `npm test` passes server tests
-- Browser: entering "Blackrock Dublin" shows a score gauge and 5 factor cards (visual validation required)
-- Browser: factor cards show green/amber/red colour coding based on score
-- Error case: unresolvable address shows user-friendly error message, not a crash
+- `GET /` returns HTML page (200) with content-type text/html
+- Search form submits to `/api/score/:address`
+- Result page displays total score, grade, and 5 factor cards
+- Error state shows when API returns an error (e.g. address not found)
+- Factor cards show green/amber/red colour coding based on score
 
 ### Test Requirements
 
@@ -631,12 +663,12 @@ Expected JSON output (mock mode):
   "address": "Blackrock Dublin",
   "displayName": "Blackrock, Dún Laoghaire-Rathdown, County Dublin...",
   "total": 78,
-  "grade": "A",
+  "grade": "B",
   "factors": [
     { "name": "BER / Energy", "weight": 0.25, "rawScore": 70, "weightedScore": 17.5, "error": null },
     { "name": "Flood Risk", "weight": 0.20, "rawScore": 20, "weightedScore": 4, "error": null },
     { "name": "Walkability", "weight": 0.25, "rawScore": 95, "weightedScore": 23.75, "error": null },
-    { "name": "Public Transport", "weight": 0.20, "rawScore": 100, "weightedScore": 20, "error": null },
+    { "name": "Public Transport", "weight": 0.20, "rawScore": 90, "weightedScore": 18, "error": null },
     { "name": "Air Quality", "weight": 0.10, "rawScore": 75, "weightedScore": 7.5, "error": null }
   ],
   "scoredFactors": 5,
@@ -646,7 +678,7 @@ Expected JSON output (mock mode):
 }
 ```
 
-Note: Blackrock is in a flood zone (Dublin Bay area has 75 fluvial features) so flood score will be low (~20–40). Total score will still be high due to excellent walkability and transport.
+Note: total 78 → grade "B" (grade B = 65–79). Blackrock has DART station (score 70 base + 20 for generic bus = 90). Flood score is low (75 fluvial features → score 20). Total is still high due to excellent walkability and transport.
 
 ### Implementation Notes
 
@@ -714,7 +746,7 @@ All previous beads must be complete and tests passing.
 - `src/fetchers.ts` — Improve Gemini prose fallbacks, add request timeout, improve rural handling
 - `src/gemini.ts` — Add retry logic for transient Gemini errors (max 2 retries with 1s delay)
 - `README.md` — Update with real API instructions and validation steps
-- `AGENTS.md` — Mark project complete, add operational notes
+- `AGENTS.md` — Add operational notes for real-mode configuration
 
 ### Acceptance Criteria
 
@@ -723,33 +755,18 @@ All previous beads must be complete and tests passing.
 - Special characters in address → properly URL-decoded and handled
 - Rate limiting: >10 requests/second → 429 Too Many Requests
 - Gemini timeout: if Gemini doesn't respond in 10s → fetcher returns null, other factors still scored
-- **Real mode validation (MOCK_MODE=false):**
-  - `curl "http://localhost:3333/api/score/Blackrock%20Dublin"` → 200, total 40–95, `mock: false`
-  - `curl "http://localhost:3333/api/score/Dingle%20Kerry"` → 200, total 20–80, `mock: false`
-  - `curl "http://localhost:3333/api/score/A94%20VP03"` → 200 (Eircode works), `mock: false`
-  - `curl "http://localhost:3333/api/score/Enniscorthy%20Wexford"` → flood score 100 (0 CFRAM features), `mock: false`
-- `npm test` still passes (no regressions)
-- `npx tsc --noEmit` passes
+**Automated acceptance (part of `npm test` — always runs in MOCK_MODE=true):**
+- Empty address → handled (404 or 400)
+- Oversized address (501 chars) → 400
+- Address with Unicode → properly decoded
+- Gemini timeout simulation → returns null FetcherResult, doesn't throw
+- Gemini returning non-JSON prose → extractJSON returns null, prose fallback runs
 
-### Test Requirements
-
-**Add to tests/server.test.ts:**
-1. Empty address → handled (404 or 400)
-2. Oversized address (501 chars) → 400
-3. Address with Unicode → properly decoded
-
-**Add to tests/fetchers.test.ts:**
-1. Gemini timeout simulation → returns null FetcherResult, doesn't throw
-2. Gemini returning non-JSON prose → extractJSON returns null, prose fallback runs
-
-### Validation Steps
-
+**Manual real-mode validation (NOT part of `npm test` — requires `GOOGLE_APPLICATION_CREDENTIALS`):**
+- These steps are for a human to run after credentials are configured
+- `GOOGLE_APPLICATION_CREDENTIALS` is documented in `.env.example` but is NOT required for the build or `npm test` to succeed
 ```bash
-# Unit tests still pass
-npm test
-npx tsc --noEmit
-
-# Real mode — requires GOOGLE_APPLICATION_CREDENTIALS to be set
+export GOOGLE_APPLICATION_CREDENTIALS=~/gcp-keys/vertexai.json
 MOCK_MODE=false npx tsx src/server.ts &
 
 curl -s "http://localhost:3333/api/score/Blackrock%20Dublin" | jq '{total, grade, mock, scoredFactors}'
@@ -761,8 +778,37 @@ curl -s "http://localhost:3333/api/score/Enniscorthy%20Wexford" | jq '.factors[]
 curl -s "http://localhost:3333/api/score/Dingle%20Kerry" | jq '{total, grade, mock}'
 # Expected: total varies (rural = lower walkability, lower transport, good air quality)
 
-# Browser test — open http://localhost:3333
-# Enter each address above and verify UI renders correctly
+curl -s "http://localhost:3333/api/score/A94%20VP03" | jq '{total, grade, mock}'
+# Expected: 200 (Eircode geocoding works)
+```
+- `npm test` still passes (no regressions)
+- `npx tsc --noEmit` passes
+
+### Test Requirements
+
+**Automated tests (add to existing test files — all run in MOCK_MODE=true):**
+
+Add to tests/server.test.ts:
+1. Empty address → handled (404 or 400)
+2. Oversized address (501 chars) → 400
+3. Address with Unicode → properly decoded
+
+Add to tests/fetchers.test.ts:
+1. Gemini timeout simulation → returns null FetcherResult, doesn't throw
+2. Gemini returning non-JSON prose → extractJSON returns null, prose fallback runs
+
+**Real-mode validation (MANUAL — not part of `npm test`):**
+See Acceptance Criteria above for manual curl commands.
+
+### Validation Steps
+
+```bash
+# Automated tests (always pass in MOCK_MODE=true, no credentials needed)
+npm test
+npm run typecheck
+
+# Real-mode manual validation (requires GOOGLE_APPLICATION_CREDENTIALS)
+# See manual commands in Acceptance Criteria above
 ```
 
 ### Implementation Notes

@@ -57,12 +57,12 @@ GET /api/score/Blackrock%20Dublin
   "address": "Blackrock Dublin",
   "displayName": "Blackrock, Dún Laoghaire-Rathdown, County Dublin, Leinster, Ireland",
   "total": 74,
-  "grade": "A",
+  "grade": "B",
   "factors": [
     { "name": "BER / Energy",      "weight": 0.25, "rawScore": 70, "weightedScore": 17.5, "error": null },
     { "name": "Flood Risk",        "weight": 0.20, "rawScore": 20, "weightedScore": 4.0,  "error": null },
     { "name": "Walkability",       "weight": 0.25, "rawScore": 95, "weightedScore": 23.75,"error": null },
-    { "name": "Public Transport",  "weight": 0.20, "rawScore": 100,"weightedScore": 20.0, "error": null },
+    { "name": "Public Transport",  "weight": 0.20, "rawScore": 90,"weightedScore": 18.0, "error": null },
     { "name": "Air Quality",       "weight": 0.10, "rawScore": 75, "weightedScore": 7.5,  "error": null }
   ],
   "scoredFactors": 5,
@@ -72,7 +72,7 @@ GET /api/score/Blackrock%20Dublin
 }
 ```
 
-Note: Blackrock is in the Dublin Bay area — it has real CFRAM flood zone data, so the flood score will be lower than areas with no flood zone designation.
+Note: total 74 = grade B (A requires ≥ 80). Blackrock has 75 CFRAM fluvial features so flood score is low (20). Transport score is 90 (DART + generic bus). Walkability is high due to dense amenities.
 
 ---
 
@@ -102,8 +102,7 @@ If any single API fails, its weight is redistributed across the remaining factor
 | B | 65–79 |
 | C | 50–64 |
 | D | 35–49 |
-| E | 20–34 |
-| F | 0–19 |
+| F | 0–34 |
 
 ---
 
@@ -160,10 +159,23 @@ If any single API fails, its weight is redistributed across the remaining factor
 
 All real API responses are replicated in `fixtures/` as realistic mock data. MOCK_MODE=true uses these fixtures instead of calling live APIs — no API keys required.
 
+Fixture files:
+- `nominatim_blackrock.json`, `nominatim_eircode.json`, `nominatim_invalid.json`, `nominatim_ballinasloe.json`
+- `cfram_fluvial_blackrock.json`, `cfram_coastal_blackrock.json` (two separate files for two CFRAM layer queries)
+- `cfram_flood_rural_empty.json`, `cfram_coastal_rural_empty.json`
+- `gemini_walkability_blackrock.json`, `gemini_walkability_prose.json`
+- `gemini_transport_blackrock.json`, `gemini_transport_prose.json`
+- `gemini_ber_blackrock.json`, `epa_stations.json`
+
 ```bash
 MOCK_MODE=true npx tsx src/server.ts
 curl "http://localhost:3333/api/score/Blackrock%20Dublin"
-# Returns: { total: ~78, grade: "A", mock: true }
+# Returns: { total: ~78, grade: "B", mock: true }
+# (grade B = 65-79; A requires >= 80)
+```
+curl "http://localhost:3333/api/score/Blackrock%20Dublin"
+# Returns: { total: ~78, grade: "B", mock: true }
+# (grade B = 65-79; A requires >= 80)
 ```
 
 ---
