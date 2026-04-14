@@ -38,3 +38,23 @@ bd sync               # Sync with git
 - NEVER say "ready to push when you are" - YOU must push
 - If push fails, resolve and retry until it succeeds
 
+
+## ⚠️ Gemini Model Trust Rule
+
+**DO NOT trust your training data for Gemini model names or capabilities.** Models ship faster than training data updates.
+
+Read `~/workspace/vibes/gemini-maps-explorer/GEMINI_MODELS.md` for verified working models on our Vertex AI project (alludiumai-backend).
+
+**Verified working (2026-03-29):**
+- `gemini-3.1-pro-preview` — flagship reasoning. **REQUIRES location=global**
+- `gemini-3-flash-preview` — fast + capable. **REQUIRES location=global**
+- `gemini-2.5-flash` — workhorse, works on global and us-central1
+- `gemini-2.5-pro` — previous-gen flagship, works on both locations
+
+**Client setup (Python):**
+```python
+from google import genai
+client = genai.Client(vertexai=True, project="alludiumai-backend", location="global")
+```
+
+**Auth:** `GOOGLE_APPLICATION_CREDENTIALS=~/gcp-keys/vertexai.json` — Vertex AI service account only. No AI Studio keys.
