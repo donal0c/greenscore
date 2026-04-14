@@ -1181,3 +1181,109 @@ Phase 8 → Deploy + monitoring
 
 *Generated: 2026-04-14*  
 *Author: Forge (OpenClaw AI)*
+
+---
+
+## Errata / Validation Fixes (Round 3)
+
+### 🔴 Geocoding Strategy — Replace Nominatim with Eircode Centroid Bulk Data
+**Phase 1 bead (`greenscore-jol`) and Phase 5 bead (`greenscore-ofx`) BOTH reference Nominatim for geocoding ~227k Eircode routing keys.** At 1 req/sec this would take ~63 hours. Do NOT use Nominatim for bulk geocoding.
+
+**Use Tailte Éireann (formerly OSi) Eircode open data instead:**
+
+1. **Download the Eircode centroid CSV** (free, bulk):
+   - Dataset: "Eircode Geodirectory" or "Small Area Population Statistics" from Tailte Éireann
+   - URL: https://data.gov.ie/dataset/eircode-routing-key-geodata (routing key centroids)
+   - Alternative: https://www.tailte.ie/en/survey/products-and-services/geodirectory/
+   - File: `EirCodeRoutingKeys.csv` — contains routing key, lat, lng, county, local authority
+   - ~1,000 routing key centroids (e.g. D01, D02 ... V95, Y35 etc.) — one CSV download, no API calls
+
+2. **Replace `04_ingest_eircodes.py` logic:**
+```python
+# WRONG: Nominatim per-request loop (63 hours)
+# for eircode in all_eircodes:
+#     response = requests.get(f'https://nominatim.openstreetmap.org/search?q={eircode},Ireland...')
+#     time.sleep(1)  # 1 req/sec = 63 hours
+
+# CORRECT: Bulk CSV load
+import pandas as pd
+
+def ingest_eircode_centroids():
+    # Download once from data.gov.ie
+    df = pd.read_csv('EirCodeRoutingKeys.csv')  # columns: routing_key, lat, lng, county, local_authority
+    # Or from OSi open data portal, pre-downloaded file
+    
+    for _, row in df.iterrows():
+        upsert_eircode(
+            routing_key=row['routing_key'],
+            lat=row['lat'],
+            lng=row['lng'],
+            county=row['county'],
+            local_authority=row['local_authority']
+        )
+    print(f"Loaded {len(df)} routing key centroids in seconds (not 63 hours)")
+```
+
+3. **Fallback if CSV unavailable:** Use county centroid lookup (hardcoded dict of ~26 counties). 
+   Still much faster than Nominatim. Each Eircode routing key's county is deterministic from first chars.
+
+4. **NOTE on full 7-character Eircodes:** For the ~2.4M full Eircodes (not just ~1k routing keys), 
+   precomputation is only needed at routing-key level. Score per `D09`, not per `D09Y5N1`. 
+   The API resolves `D09Y5N1` → routing key `D09` → looks up precomputed score.
+
+### 🔴 GCP Auth — Remove GEMINI_API_KEY, Use Vertex AI Only
+Phase 1 bead lists `GEMINI_API_KEY` in environment variables. **Remove it.** Auth must be:
+
+```bash
+export GOOGLE_APPLICATION_CREDENTIALS=~/gcp-keys/vertexai.json
+export GOOGLE_CLOUD_PROJECT=alludiumai-backend
+```
+
+In `api/services/walkability_service.py`, update Gemini client:
+```python
+# WRONG:
+import google.generativeai as genai
+genai.configure(api_key=os.environ['GEMINI_API_KEY'])
+
+# CORRECT:
+from google import genai
+client = genai.Client(
+    vertexai=True,
+    project='alludiumai-backend',
+    location='global'  # REQUIRED for gemini-3.1-pro-preview
+)
+```
+
+### 🔴 Gemini Model — Keep gemini-3.1-pro-preview, Set location='global'
+Phase 1 bead `greenscore-jol` lists `gemini-2.0-flash` for walkability service.
+**You may keep `gemini-2.0-flash` for walkability (cheap, fast) OR upgrade to `gemini-3.1-pro-preview`.**
+
+If using `gemini-3.1-pro-preview`, the client MUST use `location='global'`:
+```python
+client = genai.Client(vertexai=True, project='alludiumai-backend', location='global')
+MODEL = 'gemini-3.1-pro-preview'
+```
+
+`gemini-2.0-flash` with `location='us-central1'` is also fine for walkability scoring only.
+
+### 🔴 Python __init__.py Files
+Create empty `__init__.py` in every package directory:
+```
+api/__init__.py
+api/db/__init__.py
+api/models/__init__.py
+api/services/__init__.py
+api/tests/__init__.py
+pipeline/__init__.py
+```
+
+### 🔴 google-generativeai Package Reference
+Phase 1 bead `requirements.txt` lists `google-generativeai==0.8.3`. Replace with the correct package:
+```
+# WRONG (old AI Studio SDK):
+google-generativeai==0.8.3
+
+# CORRECT (Vertex AI unified SDK):
+google-genai>=0.8.0
+```
+The import is `from google import genai` (not `import google.generativeai`).
