@@ -1,25 +1,25 @@
 {
   "name": "greenscore",
-  "version": "0.1.0",
-  "description": "Ireland Property Sustainability Rating — 0-100 GreenScore",
+  "version": "2.0.0",
+  "description": "Ireland Property Sustainability Rating — real data, 0-100 score",
   "type": "module",
   "scripts": {
-    "dev": "MOCK_MODE=true npx tsx src/server.ts",
-    "start": "npx tsx src/server.ts",
-    "test": "vitest run",
+    "start": "tsx src/server.ts",
+    "dev": "MOCK_MODE=true tsx src/server.ts",
+    "test": "MOCK_MODE=true vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "hono": "^4.7.0",
+    "@hono/node-server": "^1.13.0",
     "@google/genai": "^1.50.0",
-    "@hono/node-server": "^1.19.14",
-    "hono": "^4.3.0"
+    "proj4": "^2.15.0"
   },
   "devDependencies": {
-    "@types/jsdom": "^28.0.1",
-    "@types/node": "^20.0.0",
-    "jsdom": "^29.0.2",
-    "tsx": "^4.0.0",
-    "typescript": "^5.0.0",
-    "vitest": "^4.1.4"
+    "typescript": "^5.7.0",
+    "@types/node": "^22.0.0",
+    "@types/proj4": "^2.5.5",
+    "tsx": "^4.19.0",
+    "vitest": "^3.0.0"
   }
 }
