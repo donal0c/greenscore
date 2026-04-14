@@ -204,7 +204,7 @@ server.ts: decode address
         ↓
 fetchers.ts: geocodeAddress(address)
   → Nominatim: GET /search?q=...&countrycodes=ie
-  → Returns { lat, lon, displayName }
+  → Returns { lat, lon, displayName, county }
   → Convert to Irish Grid: wgs84ToIrishGrid(lat, lon) → { easting, northing }
         ↓
 Promise.allSettled([               ← PARALLEL, all 5 at once
@@ -216,7 +216,7 @@ Promise.allSettled([               ← PARALLEL, all 5 at once
 ])
         ↓
 scoring.ts: computeScore(results)
-  → Normalise weights for any null factors
+  → Apply fallback rawScores for any null factors (weights unchanged)
   → Map each result to 0-100 score
   → Compute weighted total
   → Assign grade (A/B/C/D/F)
