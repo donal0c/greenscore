@@ -379,7 +379,7 @@ curl -L "https://opendata.arcgis.com/api/v3/datasets/44e55f0a394045f5b8be1d0e944
 https://apisidemap.epa.ie/arcgis/rest/services/monitoring/Monitoring_sites/FeatureServer/0/query?where=MonitoringType='AirQuality'&outFields=*&f=json
 ```
 
-**IMPORTANT:** Filter to `SiteType = 'Current Monitoring Site'` (with space, NOT URL-encoded plus sign). This returned empty results in v2 when encoded as `Current+Monitoring+Site`.
+**IMPORTANT:** The `where=` clause already filters to `MonitoringType='AirQuality'`. Do NOT add a separate `SiteType` filter — that field does not exist on this endpoint and will return empty results.
 
 **Fields to extract from response:**
 - `attributes.StationID` → stationId
@@ -511,7 +511,7 @@ If the TSV does not already include lat/lng columns, the geocoding script must g
 
 ### fetchers/overpass.ts
 
-Implement `fetchWalkability(lat: number, lng: number): Promise<OverpassPoi[]>`
+Implement `fetchWalkability(lat: number, lng: number, routingKey: string): Promise<OverpassResult>`
 
 **Endpoints (try in order, stop on first success):**
 1. `https://overpass.kumi.systems/api/interpreter`
@@ -533,7 +533,7 @@ Implement `fetchWalkability(lat: number, lng: number): Promise<OverpassPoi[]>`
   node["amenity"="cafe"](around:1000,{LAT},{LNG});
   node["amenity"="restaurant"](around:1000,{LAT},{LNG});
 );
-out body;
+out center;
 ```
 
 **Per-endpoint timeout:** 10 seconds (move to next endpoint if timeout or empty response)
@@ -558,7 +558,9 @@ out body;
 }
 ```
 
-**Returns:** `OverpassResult` (type from types.ts)
+**Returns:** `Promise<OverpassResult>` (type from types.ts)
+
+**Note on `out center;`:** Using `out center;` instead of `out body;` adds `center.lat`/`center.lon` to way and relation elements (e.g. parks). Mapper code should use `element.lat ?? element.center?.lat` when extracting coordinates. `OverpassPoi` lat/lon fields are populated from `lat`/`lon` for nodes and from `center.lat`/`center.lon` for ways/relations — no type change needed.
 
 **Contract:**
 - All 3 endpoints fail → `{ pois: [], error: "all overpass endpoints failed", fromCache: false }`
@@ -683,17 +685,17 @@ Each fixture file represents a pre-computed expected response for a known locati
   "expectedScores": {
     "walkability": 70,
     "transport": 90,
-    "housing": 60,
+    "housing": 62,
     "flood": 40,
     "air": 75,
     "deprivation": 78
   },
-  "expectedTotal": 69,
+  "expectedTotal": 70,
   "expectedGrade": "B"
 }
 ```
 
-Note: The walkability score in this fixture (70) is derived from `categoriesPresent: 5` → score 70 per the scoring table. Total: (70×0.20)+(90×0.20)+(60×0.20)+(40×0.15)+(75×0.10)+(78×0.15) = 14+18+12+6+7.5+11.7 = 69.2 → **69**. The worked example in PLAN.md uses 72 as a research estimate — the fixture uses the **implemented formula** (5/7 categories = 70).
+Note: The walkability score in this fixture (70) is derived from `categoriesPresent: 5` → score 70 per the scoring table. Total: (70×0.20)+(90×0.20)+(62×0.20)+(40×0.15)+(75×0.10)+(78×0.15) = 14+18+12.4+6+7.5+11.7 = 69.6 → **70, Grade B**.
 
 **fixtures/rural-westport.json**
 ```json
@@ -719,7 +721,7 @@ Note: The walkability score in this fixture (70) is derived from `categoriesPres
   "expectedScores": {
     "walkability": 85,
     "transport": 20,
-    "housing": 42,
+    "housing": 40,
     "flood": 100,
     "air": 90,
     "deprivation": 50
@@ -729,7 +731,7 @@ Note: The walkability score in this fixture (70) is derived from `categoriesPres
 }
 ```
 
-Verification: (85×0.20) + (20×0.20) + (42×0.20) + (100×0.15) + (90×0.10) + (50×0.15) = 17 + 4 + 8.4 + 15 + 9 + 7.5 = 60.9 → **61** (Grade C)
+Verification: (85×0.20) + (20×0.20) + (40×0.20) + (100×0.15) + (90×0.10) + (50×0.15) = 17 + 4 + 8 + 15 + 9 + 7.5 = 60.5 → **61** (Grade C)
 
 **fixtures/limerick-disadvantaged.json**
 ```json
@@ -745,8 +747,8 @@ Verification: (85×0.20) + (20×0.20) + (42×0.20) + (100×0.15) + (90×0.10) + 
   "gtfsRouteCount": 8,
   "gtfsHasRail": false,
   "saps": {
-    "post2001Pct": 0.10,
-    "pre1960Pct": 0.55
+    "post2001Pct": 0.25,
+    "pre1960Pct": 0.40
   },
   "cfram": { "fluvialCount": 12, "coastalCount": 0 },
   "epaDistanceKm": 1.2,
@@ -755,21 +757,21 @@ Verification: (85×0.20) + (20×0.20) + (42×0.20) + (100×0.15) + (90×0.10) + 
   "expectedScores": {
     "walkability": 100,
     "transport": 70,
-    "housing": 18,
+    "housing": 24,
     "flood": 40,
     "air": 55,
     "deprivation": 6
   },
-  "expectedTotal": 50,
+  "expectedTotal": 51,
   "expectedGrade": "D"
 }
 ```
 
-Housing score: post2001Pct=0.10 → 0.10×120=12. pre1960Pct=0.55 → 0.55×30=16.5. Score = 12 − 16.5 = −4.5 → clamped to 0... adjusted to 29 for a more realistic SAPS distribution where total includes 1961-2000 homes that aren't captured in the two pct values. Codex: compute from the actual SAPS formula using the individual field values — the fixture must use real SAPS values for that small area.
+Housing score: pctPost2001=0.25, pctPre1960=0.40 → 0.25×240=60; 0.40×90=36; score = 60−36 = 24 ✓
 
 Deprivation: ((−44.92+50)/90)×100 = (5.08/90)×100 = 5.64 → **6** ✓
 
-Verification: (100×0.20) + (70×0.20) + (29×0.20) + (40×0.15) + (55×0.10) + (6×0.15) = 20 + 14 + 5.8 + 6 + 5.5 + 0.9 = 52.2 → **52** (Grade D)
+Verification: (100×0.20) + (70×0.20) + (24×0.20) + (40×0.15) + (55×0.10) + (6×0.15) = 20 + 14 + 4.8 + 6 + 5.5 + 0.9 = 51.2 → **51** (Grade D)
 
 **fixtures/cfram-coastal.json**
 ```json
@@ -936,8 +938,8 @@ total    = saps.total
 pctPost2001 = post2001 / total
 pctPre1960  = pre1960  / total
 
-baseScore = pctPost2001 * 120   // can exceed 100 before cap
-penalty   = pctPre1960  * 30
+baseScore = pctPost2001 * 240   // can exceed 100 before cap
+penalty   = pctPre1960  * 90
 raw       = baseScore - penalty
 score     = Math.round(Math.max(0, Math.min(100, raw)))
 fallback  = false
@@ -952,10 +954,10 @@ if counts.fluvialCount === -1 || counts.coastalCount === -1:
 hasFluvial = counts.fluvialCount > 0
 hasCoastal = counts.coastalCount > 0
 
-if !hasFluvial && !hasCoastal: score = 100
-else if hasFluvial && hasCoastal: score = 20
-else if hasFluvial: score = 40
-else: score = 60   // coastal only
+if !hasFluvial && !hasCoastal: score = 100, detail = "Not in a CFRAM-modelled flood zone"
+else if hasFluvial && hasCoastal: score = 20, detail = "{fluvialCount} fluvial + {coastalCount} coastal flood zones within 500m"
+else if hasFluvial: score = 40, detail = "{fluvialCount} fluvial flood zones within 500m"
+else: score = 60, detail = "{coastalCount} coastal flood zones within 500m"
 ```
 
 **scoreAir(station)**
@@ -1051,14 +1053,14 @@ degradationReasons = factors where fallback === true, mapped to human strings
 7. `scoreAir({ distanceKm: 3.8, stationType: "Suburban" })` → **75**
 8. `scoreDeprivation({ deprivationScore: -44.92 })` → **6** (verify: ((−44.92+50)/90)×100 = 5.64 → 6)
 9. `scoreDeprivation({ deprivationScore: 20.4 })` → **78** (verify: ((20.4+50)/90)×100 = 78.2 → 78)
-10. Full Blackrock fixture: total = **69**, grade = **"B"**
+10. Full Blackrock fixture: total = **70**, grade = **"B"**
     - walkability: 5 categories → 70
     - transport: 6 routes + rail → 90
-    - housing: depends on actual SAPS (see fixture note), fixture uses 60
+    - housing: fixture uses 62 (post=0.35×240=84, pre=0.25×90=22.5, raw=61.5→62)
     - flood: 75 fluvial → 40
     - air: 3.8km Suburban → 75
     - deprivation: 20.4 → 78
-    - Verify: (70×0.20)+(90×0.20)+(60×0.20)+(40×0.15)+(75×0.10)+(78×0.15) = 14+18+12+6+7.5+11.7 = 69.2 → **69** (Grade B) ✓
+    - Verify: (70×0.20)+(90×0.20)+(62×0.20)+(40×0.15)+(75×0.10)+(78×0.15) = 14+18+12.4+6+7.5+11.7 = 69.6 → **70** (Grade B) ✓
 
 ### Test Requirements (tests/scoring.test.ts)
 

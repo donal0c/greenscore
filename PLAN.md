@@ -135,8 +135,8 @@ total    = T6_2_TH (total dwellings, excluding NS)
 pctPost2001 = post2001 / total
 pctPre1960  = pre1960  / total
 
-baseScore  = pctPost2001 × 120   (capped at 100)
-penalty    = pctPre1960  × 30
+baseScore  = pctPost2001 × 240   (capped at 100)
+penalty    = pctPre1960  × 90
 score      = clamp(baseScore - penalty, 0, 100)
 ```
 
@@ -186,7 +186,7 @@ https://apisidemap.epa.ie/arcgis/rest/services/monitoring/Monitoring_sites/Featu
 &outFields=*&f=json
 ```
 
-**Filter:** `SiteType = 'Current Monitoring Site'` (NOT `Current+Monitoring+Site` — encoding matters)
+**Filter:** `MonitoringType='AirQuality'` (applied via the `where=` parameter in the URL above)
 
 **Scoring:**
 Find nearest station by haversine distance.
