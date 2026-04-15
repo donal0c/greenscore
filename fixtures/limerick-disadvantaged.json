@@ -1,0 +1,35 @@
+{
+  "label": "John's A, Limerick City",
+  "coordinates": { "lat": 52.658, "lng": -8.627 },
+  "routingKey": "V94",
+  "overpassPois": {
+    "supermarket": 1,
+    "pharmacy": 2,
+    "doctors": 1,
+    "school": 2,
+    "park": 1,
+    "cafe": 4,
+    "restaurant": 3
+  },
+  "categoriesPresent": 7,
+  "gtfsRouteCount": 8,
+  "gtfsHasRail": false,
+  "saps": {
+    "post2001Pct": 0.25,
+    "pre1960Pct": 0.4
+  },
+  "cfram": { "fluvialCount": 12, "coastalCount": 0 },
+  "epaDistanceKm": 1.2,
+  "epaStationType": "Urban",
+  "pobalScore": -44.92,
+  "expectedScores": {
+    "walkability": 100,
+    "transport": 70,
+    "housing": 24,
+    "flood": 40,
+    "air": 55,
+    "deprivation": 6
+  },
+  "expectedTotal": 51,
+  "expectedGrade": "D"
+}

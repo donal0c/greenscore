@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GreenScore</title>
+    <style>
+      :root {
+        --bg: #1a1a2e;
+        --panel: #16213e;
+        --panel-soft: rgba(22, 33, 62, 0.72);
+        --text: #e0e0e0;
+        --muted: #95a3c7;
+        --accent: #00b4d8;
+        --good: #4caf50;
+        --good-soft: #8bc34a;
+        --mid: #ff9800;
+        --warn: #ffb74d;
+        --poor: #f44336;
+        --deep: #0f3460;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: "Avenir Next", "Segoe UI", sans-serif;
+        color: var(--text);
+        background:
+          radial-gradient(circle at top left, rgba(0, 180, 216, 0.18), transparent 30%),
+          radial-gradient(circle at bottom right, rgba(76, 175, 80, 0.16), transparent 26%),
+          linear-gradient(145deg, #131425, var(--bg));
+      }
+
+      .shell {
+        width: min(1100px, calc(100vw - 32px));
+        margin: 0 auto;
+        padding: 40px 0 56px;
+      }
+
+      .hero {
+        display: grid;
+        gap: 24px;
+        padding: 32px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 28px;
+        background:
+          linear-gradient(135deg, rgba(15, 52, 96, 0.82), rgba(22, 33, 62, 0.95)),
+          var(--panel);
+        box-shadow: 0 18px 60px rgba(0, 0, 0, 0.28);
+      }
+
+      .kicker {
+        display: inline-flex;
+        width: fit-content;
+        padding: 8px 12px;
+        border-radius: 999px;
+        background: rgba(0, 180, 216, 0.12);
+        color: #9defff;
+        font-size: 13px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(42px, 7vw, 76px);
+        line-height: 0.95;
+      }
+
+      .subtitle {
+        margin: 0;
+        max-width: 640px;
+        color: var(--muted);
+        font-size: 18px;
+        line-height: 1.5;
+      }
+
+      form {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 14px;
+      }
+
+      input {
+        width: 100%;
+        padding: 18px 20px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.04);
+        color: var(--text);
+        font-size: 16px;
+      }
+
+      button {
+        border: 0;
+        border-radius: 18px;
+        padding: 18px 24px;
+        font-size: 16px;
+        font-weight: 700;
+        color: #041218;
+        cursor: pointer;
+        background: linear-gradient(135deg, var(--accent), #6df5ff);
+        box-shadow: 0 12px 30px rgba(0, 180, 216, 0.25);
+      }
+
+      button:disabled {
+        cursor: wait;
+        opacity: 0.7;
+      }
+
+      .status,
+      .error {
+        margin-top: 18px;
+        padding: 14px 16px;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.04);
+        color: var(--muted);
+      }
+
+      .error {
+        display: none;
+        color: #ffd0d0;
+        background: rgba(244, 67, 54, 0.12);
+      }
+
+      .spinner {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .spinner::before {
+        content: "";
+        width: 14px;
+        height: 14px;
+        border: 2px solid rgba(255, 255, 255, 0.18);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: spin 0.9s linear infinite;
+      }
+
+      .results {
+        display: none;
+        margin-top: 28px;
+        gap: 18px;
+      }
+
+      .summary {
+        display: grid;
+        grid-template-columns: minmax(220px, 280px) 1fr;
+        gap: 18px;
+      }
+
+      .card {
+        padding: 24px;
+        border-radius: 24px;
+        background: var(--panel-soft);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(8px);
+      }
+
+      .score-wrap {
+        display: grid;
+        gap: 8px;
+        align-content: start;
+      }
+
+      .score {
+        display: flex;
+        align-items: flex-end;
+        gap: 14px;
+      }
+
+      .score-value {
+        font-size: clamp(68px, 12vw, 120px);
+        line-height: 0.85;
+        font-weight: 800;
+      }
+
+      .grade {
+        font-size: 28px;
+        color: var(--muted);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+      }
+
+      .meta {
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .factor-grid {
+        display: grid;
+        gap: 14px;
+      }
+
+      .factor {
+        display: grid;
+        gap: 8px;
+      }
+
+      .factor-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 15px;
+      }
+
+      .factor-bar {
+        height: 12px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: rgba(255, 255, 255, 0.08);
+      }
+
+      .factor-fill {
+        height: 100%;
+        border-radius: inherit;
+      }
+
+      .factor-detail {
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.4;
+      }
+
+      .warning {
+        display: none;
+        margin-top: 18px;
+        padding: 16px 18px;
+        border-radius: 18px;
+        background: rgba(255, 183, 77, 0.12);
+        border: 1px solid rgba(255, 183, 77, 0.3);
+        color: #ffe2b0;
+      }
+
+      .flood-note {
+        display: none;
+        margin-top: 14px;
+        color: #b8d9ff;
+        font-size: 14px;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @media (max-width: 760px) {
+        .shell {
+          width: min(100vw - 20px, 1100px);
+          padding-top: 18px;
+        }
+
+        .hero,
+        .card {
+          padding: 20px;
+        }
+
+        form,
+        .summary {
+          grid-template-columns: 1fr;
+        }
+
+        button {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <section class="hero">
+        <span class="kicker">Irish Address Intelligence</span>
+        <div>
+          <h1>GreenScore</h1>
+          <p class="subtitle">Rate any Irish address or Eircode. GreenScore combines walkability, transport, housing age, flood context, air-quality proximity, and deprivation into one fast score.</p>
+        </div>
+
+        <form id="score-form">
+          <input
+            id="address-input"
+            name="address"
+            type="text"
+            placeholder="Enter address or Eircode, e.g. A94 VP03"
+            required
+          />
+          <button id="submit-button" type="submit">Score This Address</button>
+        </form>
+
+        <div id="status" class="status" style="display: none;">
+          <span class="spinner">Fetching data...</span>
+        </div>
+        <div id="error" class="error"></div>
+      </section>
+
+      <section id="results" class="results">
+        <div class="summary">
+          <div class="card score-wrap">
+            <div class="score">
+              <span id="score-value" class="score-value">0</span>
+              <span id="grade-value" class="grade">F</span>
+            </div>
+            <div class="meta" id="computed-at"></div>
+          </div>
+
+          <div class="card">
+            <div class="factor-grid" id="factor-grid"></div>
+            <div id="warning" class="warning"></div>
+            <div id="flood-note" class="flood-note">Not in a CFRAM-modelled flood zone.</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const form = document.getElementById("score-form");
+      const input = document.getElementById("address-input");
+      const button = document.getElementById("submit-button");
+      const status = document.getElementById("status");
+      const errorBox = document.getElementById("error");
+      const results = document.getElementById("results");
+      const scoreValue = document.getElementById("score-value");
+      const gradeValue = document.getElementById("grade-value");
+      const computedAt = document.getElementById("computed-at");
+      const factorGrid = document.getElementById("factor-grid");
+      const warning = document.getElementById("warning");
+      const floodNote = document.getElementById("flood-note");
+
+      const factorLabels = {
+        walkability: "Walkability",
+        transport: "Transport",
+        housing: "Housing",
+        flood: "Flood Risk",
+        air: "Air Quality",
+        deprivation: "Deprivation"
+      };
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const address = input.value.trim();
+        if (!address) return;
+
+        setLoading(true);
+        showError("");
+
+        try {
+          const response = await fetch(`/api/score/${encodeURIComponent(address)}`);
+          const payload = await response.json();
+
+          if (!response.ok) {
+            throw new Error(payload.error || "Unable to fetch score.");
+          }
+
+          renderResults(payload);
+        } catch (err) {
+          showError(err.message || "Unable to fetch score.");
+        } finally {
+          setLoading(false);
+        }
+      });
+
+      function renderResults(payload) {
+        results.style.display = "grid";
+        scoreValue.textContent = payload.total;
+        gradeValue.textContent = payload.grade;
+        scoreValue.style.color = scoreColor(payload.grade);
+        computedAt.textContent = `Computed ${new Date(payload.computedAt).toLocaleString()}`;
+
+        factorGrid.innerHTML = "";
+        Object.entries(payload.factors).forEach(([key, factor]) => {
+          const row = document.createElement("div");
+          row.className = "factor";
+          row.innerHTML = `
+            <div class="factor-row">
+              <strong>${factorLabels[key]}</strong>
+              <span>${factor.score}</span>
+            </div>
+            <div class="factor-bar">
+              <div class="factor-fill" style="width:${factor.score}%; background:${barColor(factor.score)};"></div>
+            </div>
+            <div class="factor-detail">${factor.detail}</div>
+          `;
+          factorGrid.appendChild(row);
+        });
+
+        if (payload.degraded) {
+          warning.style.display = "block";
+          warning.textContent = `Degraded result: ${payload.degradationReasons.join(", ")}`;
+        } else {
+          warning.style.display = "none";
+          warning.textContent = "";
+        }
+
+        const floodDetail = payload.factors.flood.detail || "";
+        floodNote.style.display = floodDetail.includes("Not in a CFRAM-modelled flood zone")
+          ? "block"
+          : "none";
+      }
+
+      function setLoading(isLoading) {
+        button.disabled = isLoading;
+        status.style.display = isLoading ? "block" : "none";
+      }
+
+      function showError(message) {
+        errorBox.textContent = message;
+        errorBox.style.display = message ? "block" : "none";
+      }
+
+      function scoreColor(grade) {
+        if (grade === "A+" || grade === "A") return "#4caf50";
+        if (grade === "B") return "#8bc34a";
+        if (grade === "C") return "#ff9800";
+        if (grade === "D") return "#ff5722";
+        return "#f44336";
+      }
+
+      function barColor(score) {
+        if (score >= 70) return "#4caf50";
+        if (score >= 50) return "#ff9800";
+        return "#f44336";
+      }
+    </script>
+  </body>
+</html>

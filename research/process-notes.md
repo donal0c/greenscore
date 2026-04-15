@@ -89,3 +89,41 @@ Eventually this becomes a cron:
 4. Update planning docs accordingly
 5. Run full Codex validation until YES
 6. Report to Donal when ready
+
+## GreenScore v3 — Second Pass Handoff Lessons (2026-04-15)
+
+### What Worked
+- Bead structure was strong for sequencing
+- Fixed fallback strategy made scoring simple and predictable
+- App loads indexes in <2 seconds
+
+### Key API Drift Issues
+- `apisidemap.epa.ie` DNS failed — needed fallback to airquality.ie feed
+- OSi boundary item URLs returned "item inaccessible" — needed ArcGIS feature service replacements
+- GTFS feed has ~14k stops (beads assumed 40k+) — acceptance should track live feed shape
+
+### What to Improve in Future Plans
+1. **Source URLs drift** — put canonical URLs in the plan but expect them to break. Include fallback discovery instructions.
+2. **GTFS stop count** — don't hardcode expected counts, use ranges or "≥ N" thresholds
+3. **Boundary files are large** — Electoral Division GeoJSON needs streaming/simplification for startup memory
+4. **EPA station classification** — current solution uses heuristics since live feed doesn't expose Urban/Suburban/Rural cleanly. Promote to first-class if a better source appears.
+5. **Housing examples** — avoid having two different example calculations for the same factor (raw counts vs percentages). Pick one canonical example.
+
+### User Feedback: "Boring"
+- v3 scored ~7/10 technically but the output is "boring as a user"
+- A score number + factor bars isn't compelling enough to share or pay for
+- Future products need a STORY, not just a number
+- Example: "27 cafes within 1km, DART station 3-min walk, but 75 flood zones nearby — your home scores better than 73% of Irish properties"
+- The data is good; the presentation needs to become editorial, not analytical
+
+### APIs Confirmed Working (v3, 2026-04-15)
+| API | Endpoint | Auth | Status |
+|-----|----------|------|--------|
+| Overpass | kumi.systems / overpass-api.de / private.coffee | None | ⚠️ Inconsistent, needs retry |
+| NTA GTFS | transportforireland.ie/transitData/Data/GTFS_All.zip | None | ✅ 184MB, ~14k stops |
+| CSO SAPS 2022 | cso.ie/en/media/csoie/census/census2022/SAPS_2022_Small_Area_UR_171024.csv | None | ✅ 18,919 SAs |
+| Pobal HP 2022 | data.gov.ie resource 0806f07b... | None | ✅ 3,420 EDs |
+| OPW CFRAM | floodinfo.ie/geoserver/wfs | None | ✅ Irish Grid CRS |
+| EPA Stations | airquality.ie feed (fallback) | None | ✅ ~74 stations |
+| GeoNames | download.geonames.org/export/zip/IE.zip | None | ✅ 139 routing keys |
+| Nominatim | nominatim.openstreetmap.org | None | ✅ 1 req/sec limit |

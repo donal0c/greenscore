@@ -1,0 +1,9 @@
+{
+  "label": "Clontarf / North Dublin coast (coastal flood test)",
+  "coordinates": { "lat": 53.362, "lng": -6.219 },
+  "routingKey": "D03",
+  "cfram": { "fluvialCount": 0, "coastalCount": 8 },
+  "expectedScores": {
+    "flood": 60
+  }
+}

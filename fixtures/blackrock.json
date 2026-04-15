@@ -1,0 +1,35 @@
+{
+  "label": "Blackrock, Co. Dublin",
+  "coordinates": { "lat": 53.3018, "lng": -6.1788 },
+  "routingKey": "A94",
+  "overpassPois": {
+    "supermarket": 2,
+    "pharmacy": 4,
+    "doctors": 4,
+    "school": 0,
+    "park": 0,
+    "cafe": 18,
+    "restaurant": 13
+  },
+  "categoriesPresent": 5,
+  "gtfsRouteCount": 6,
+  "gtfsHasRail": true,
+  "saps": {
+    "post2001Pct": 0.35,
+    "pre1960Pct": 0.25
+  },
+  "cfram": { "fluvialCount": 75, "coastalCount": 0 },
+  "epaDistanceKm": 3.8,
+  "epaStationType": "Suburban",
+  "pobalScore": 20.4,
+  "expectedScores": {
+    "walkability": 70,
+    "transport": 90,
+    "housing": 62,
+    "flood": 40,
+    "air": 75,
+    "deprivation": 78
+  },
+  "expectedTotal": 70,
+  "expectedGrade": "B"
+}

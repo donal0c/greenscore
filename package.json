@@ -1,25 +1,31 @@
 {
   "name": "greenscore",
-  "version": "2.0.0",
-  "description": "Ireland Property Sustainability Rating — real data, 0-100 score",
+  "version": "3.0.0",
   "type": "module",
   "scripts": {
-    "start": "tsx src/server.ts",
-    "dev": "MOCK_MODE=true tsx src/server.ts",
-    "test": "MOCK_MODE=true vitest run",
-    "typecheck": "tsc --noEmit"
+    "build:gtfs": "npx tsx scripts/build-gtfs.ts",
+    "build:saps": "npx tsx scripts/build-saps.ts",
+    "build:pobal": "npx tsx scripts/build-pobal.ts",
+    "build:epa": "npx tsx scripts/build-epa.ts",
+    "build:all": "npm run build:gtfs && npm run build:saps && npm run build:pobal && npm run build:epa",
+    "dev": "npx tsx watch src/server.ts",
+    "start": "node dist/server.js",
+    "test": "vitest run"
   },
   "dependencies": {
-    "hono": "^4.7.0",
-    "@hono/node-server": "^1.13.0",
-    "@google/genai": "^1.50.0",
-    "proj4": "^2.15.0"
+    "@turf/boolean-point-in-polygon": "^6.5.0",
+    "@turf/helpers": "^6.5.0",
+    "csv-parse": "^5.6.0",
+    "hono": "^4.9.0",
+    "proj4": "^2.19.10",
+    "unzipper": "^0.12.3"
   },
   "devDependencies": {
-    "typescript": "^5.7.0",
-    "@types/node": "^22.0.0",
-    "@types/proj4": "^2.5.5",
-    "tsx": "^4.19.0",
-    "vitest": "^3.0.0"
+    "@types/node": "^20.17.57",
+    "@types/proj4": "^2.5.6",
+    "@types/unzipper": "^0.10.11",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3",
+    "vitest": "^1.6.1"
   }
 }

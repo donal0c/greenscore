@@ -1,0 +1,35 @@
+{
+  "label": "Westport, Co. Mayo",
+  "coordinates": { "lat": 53.8008, "lng": -9.5224 },
+  "routingKey": "F28",
+  "overpassPois": {
+    "supermarket": 1,
+    "pharmacy": 1,
+    "doctors": 1,
+    "school": 1,
+    "park": 0,
+    "cafe": 3,
+    "restaurant": 2
+  },
+  "categoriesPresent": 6,
+  "gtfsRouteCount": 1,
+  "gtfsHasRail": false,
+  "saps": {
+    "post2001Pct": 0.28,
+    "pre1960Pct": 0.30
+  },
+  "cfram": { "fluvialCount": 0, "coastalCount": 0 },
+  "epaDistanceKm": 18.5,
+  "epaStationType": "Rural",
+  "pobalScore": -5.0,
+  "expectedScores": {
+    "walkability": 85,
+    "transport": 20,
+    "housing": 40,
+    "flood": 100,
+    "air": 90,
+    "deprivation": 50
+  },
+  "expectedTotal": 61,
+  "expectedGrade": "C"
+}

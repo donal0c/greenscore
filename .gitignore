@@ -4,3 +4,13 @@ dist/
 *.js.map
 .playwright-cli/
 output/
+
+# Generated data files (run scripts/build-*.ts to regenerate)
+data/gtfs-stops.json
+data/saps-housing.json
+data/pobal-deprivation.json
+data/epa-stations.json
+data/small-areas.geojson
+data/electoral-divisions.geojson
+data/tmp/
+!data/eircode-routing-keys.tsv

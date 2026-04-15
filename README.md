@@ -25,7 +25,7 @@ All data sources are free, authoritative, and Irish.
 |--------|-------|
 | Walkability | 70 |
 | Transport | 90 |
-| Housing Age | 60 |
+| Housing Age | 62 |
 | Flood Risk | 40 |
 | Air Quality | 75 |
 | Deprivation | 78 |
@@ -33,7 +33,7 @@ All data sources are free, authoritative, and Irish.
 
 ```
 (70×0.20) + (90×0.20) + (60×0.20) + (40×0.15) + (75×0.10) + (78×0.15)
-= 14.0 + 18.0 + 12.0 + 6.0 + 7.5 + 11.7 = 69.2 → 69 ≈ B
+= 14.0 + 18.0 + 12.4 + 6.0 + 7.5 + 11.7 = 69.6 → 70 (Grade B)
 ```
 
 ## Setup
@@ -49,7 +49,7 @@ npm run build:all
 ```
 
 This downloads and parses:
-- NTA GTFS_All.zip → ~50,000 transit stops
+- NTA GTFS_All.zip → ~14,000 transit stops
 - CSO SAPS 2022 CSV → 18,919 Small Areas with housing age data
 - Pobal HP Deprivation Index 2022 → 3,420 Electoral Divisions
 - EPA air quality monitoring stations → 74 stations
@@ -88,7 +88,7 @@ curl "http://localhost:3000/api/score/Blackrock%2C%20Dublin"
   "factors": {
     "walkability": { "score": 70, "fallback": false, "detail": "5/7 amenity categories present within 1km" },
     "transport":   { "score": 90, "fallback": false, "detail": "6 routes + DART within 1km" },
-    "housing":     { "score": 60, "fallback": false, "detail": "35% post-2001 homes, 25% pre-1960" },
+    "housing":     { "score": 62, "fallback": false, "detail": "35% post-2001 homes, 25% pre-1960" },
     "flood":       { "score": 40, "fallback": false, "detail": "75 fluvial flood zone features within 500m" },
     "air":         { "score": 75, "fallback": false, "detail": "Dún Laoghaire station 3.8km (Suburban)" },
     "deprivation": { "score": 78, "fallback": false, "detail": "HP Index: +20.4 (Very Affluent)" }
@@ -139,7 +139,7 @@ npx tsx tests/live-smoke.ts
 | NTA GTFS | https://www.transportforireland.ie/transitData/Data/GTFS_All.zip | Weekly |
 | CSO SAPS 2022 | https://www.cso.ie/en/media/csoie/census/census2022/SAPS_2022_Small_Area_UR_171024.csv | Census cycle |
 | Pobal 2022 | https://data.gov.ie/dataset/91d486e0-b233-4603-891b-37f10748d0bc/... | Census cycle |
-| EPA Stations | https://apisidemap.epa.ie/arcgis/... | On demand |
+| EPA Stations | airquality.ie feed (fallback from apisidemap.epa.ie) | On demand |
 | OPW CFRAM WFS | https://gis.epa.ie/geoserver/EPA/wfs | Live |
 | Overpass API | https://overpass.kumi.systems/api/interpreter | 7-day cache |
 | Nominatim | https://nominatim.openstreetmap.org/search | Per request |
