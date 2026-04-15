@@ -259,7 +259,7 @@ import { GoogleGenAI } from "@google/genai";
 
 const ai = new GoogleGenAI({
   vertexai: true,
-  project: "alludiumai-backend",
+  project: "your-gcp-project",
   location: "global",
 });
 
@@ -273,7 +273,7 @@ const response = await ai.models.generateContent({
 });
 ```
 
-Auth: `GOOGLE_APPLICATION_CREDENTIALS=~/gcp-keys/vertexai.json`  
+Auth: `GOOGLE_APPLICATION_CREDENTIALS=/path/to/your/service-account.json`  
 Note: `tools: [{ googleMaps: {} }]` — the type cast `as any` is needed due to SDK typings.
 
 ### Best Prompt Pattern

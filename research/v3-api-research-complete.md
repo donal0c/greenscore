@@ -489,7 +489,7 @@ For Dublin postal districts (D01-D24, D6W), query as `"Dublin {N}, Ireland"`.
 | Search grounding (`googleSearch: {}`) | **4,181ms** | BER/local data question |
 | Plain generation (no grounding) | **3,013ms** | List cafes near location |
 
-**SDK:** `@google/genai` v1.x, project: `alludiumai-backend`, model: `gemini-2.0-flash`, location: `global`
+**SDK:** `@google/genai` v1.x, project: `your-gcp-project`, model: `gemini-2.0-flash`, location: `global`
 
 ### Interpretation
 

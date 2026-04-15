@@ -44,7 +44,7 @@ Also tested: **Photon (Komoot)** — 0/6 Eircodes resolved. **GeoNames** — rat
 - **Cost**: $5 per 1,000 requests (with $200/month free credit = 40,000 free requests/month)
 - **Verdict**: The obvious answer. Free for most hobby/demo traffic. $5/1k is cheap for production.
 - **Integration**: Simple REST — `https://maps.googleapis.com/maps/api/geocode/json?address=D02XK82&region=ie&key=KEY`
-- **Note**: Donal's GCP project already exists (alludiumai-backend) — can enable Geocoding API there
+- **Note**: Donal's GCP project already exists (your-gcp-project) — can enable Geocoding API there
 
 #### Option 2: OSi / Tailte Éireann Eircode Locator API
 - **URL**: `https://osi.ie/services/public-sector-eircode-api-locator-service/`
