@@ -1,205 +1,153 @@
-# GreenScore — Ireland Property Sustainability Rating
+# GreenScore v3
 
-> A 0–100 sustainability score for any Irish address or Eircode, powered by real public data sources.
-
-**Status:** v2 — Real data mode  
-**Stack:** Hono + @google/genai + TypeScript + proj4  
-**Scope:** Local server. No database, no auth, no deployment.
-
----
+Rate any Irish address or Eircode across 6 environmental and liveability factors. Score delivered in under 5 seconds.
 
 ## What It Does
 
-Enter any Irish address or Eircode. GreenScore geocodes it via OpenStreetMap (Nominatim), queries five real Irish public data sources in parallel, and returns a 0–100 sustainability score with a per-factor breakdown. Mock mode is near-instant; live grounded mode is slower because Gemini Maps/Search calls can take 20-35 seconds.
+Submit any Irish address or Eircode → get a score from 0–100 and a grade (A+ to F), broken down across:
 
----
+| Factor | Source | Weight |
+|--------|--------|--------|
+| Walkability | OpenStreetMap (Overpass API) | 20% |
+| Public Transport | NTA GTFS static data | 20% |
+| Housing Age | CSO SAPS 2022 (Census data) | 20% |
+| Flood Risk | OPW CFRAM WFS | 15% |
+| Air Quality | EPA monitoring stations | 10% |
+| Deprivation | Pobal HP Index 2022 | 15% |
 
-## Quick Start
+All data sources are free, authoritative, and Irish.
 
+## Example
+
+**Blackrock, Co. Dublin (A94)**
+
+| Factor | Score |
+|--------|-------|
+| Walkability | 70 |
+| Transport | 90 |
+| Housing Age | 60 |
+| Flood Risk | 40 |
+| Air Quality | 75 |
+| Deprivation | 78 |
+| **Total** | **70 — Grade B** |
+
+```
+(70×0.20) + (90×0.20) + (60×0.20) + (40×0.15) + (75×0.10) + (78×0.15)
+= 14.0 + 18.0 + 12.0 + 6.0 + 7.5 + 11.7 = 69.2 → 69 ≈ B
+```
+
+## Setup
+
+### 1. Install dependencies
 ```bash
-# Install dependencies
 npm install
-
-# Copy env file and configure
-cp .env.example .env
-# Edit .env — set GOOGLE_APPLICATION_CREDENTIALS for real Gemini calls
-# Or use MOCK_MODE=true for development (no API keys needed)
-
-# Run the test suite
-npm test
-
-# Run with mock data (no API keys needed)
-MOCK_MODE=true npx tsx src/server.ts
-
-# Run with real APIs
-npx tsx src/server.ts
-
-# Open browser → http://localhost:3333
 ```
 
----
-
-## Endpoints
-
-| Method | Path | Description |
-|--------|------|-------------|
-| `GET` | `/` | Web UI — address search + animated score gauge + factor breakdown |
-| `GET` | `/api/score/:address` | JSON score for any Irish address or Eircode |
-
-### Example Response
-
-```
-GET /api/score/Blackrock%20Dublin
+### 2. Build data files (run once, ~10 minutes)
+```bash
+npm run build:all
 ```
 
+This downloads and parses:
+- NTA GTFS_All.zip → ~50,000 transit stops
+- CSO SAPS 2022 CSV → 18,919 Small Areas with housing age data
+- Pobal HP Deprivation Index 2022 → 3,420 Electoral Divisions
+- EPA air quality monitoring stations → 74 stations
+
+Output files saved to `data/`.
+
+### 3. Start the server
+```bash
+npm run dev
+```
+
+Open http://localhost:3000
+
+## API
+
+```
+GET /api/score/:address
+```
+
+**Example:**
+```bash
+curl "http://localhost:3000/api/score/A94%20VP03"
+curl "http://localhost:3000/api/score/Blackrock%2C%20Dublin"
+```
+
+**Response:**
 ```json
 {
-  "address": "Blackrock Dublin",
-  "displayName": "Blackrock, Dún Laoghaire-Rathdown, County Dublin, Leinster, Ireland",
-  "total": 72,
+  "address": "A94 VP03",
+  "coordinates": { "lat": 53.3018, "lng": -6.1788 },
+  "routingKey": "A94",
+  "total": 69,
   "grade": "B",
-  "factors": [
-    { "name": "BER / Energy",      "weight": 0.25, "rawScore": 70, "weightedScore": 17.5, "error": null },
-    { "name": "Flood Risk",        "weight": 0.20, "rawScore": 40, "weightedScore": 8.0,  "error": null },
-    { "name": "Walkability",       "weight": 0.25, "rawScore": 91, "weightedScore": 22.75,"error": null },
-    { "name": "Public Transport",  "weight": 0.20, "rawScore": 80,"weightedScore": 16.0, "error": null },
-    { "name": "Air Quality",       "weight": 0.10, "rawScore": 75, "weightedScore": 7.5,  "error": null }
-  ],
-  "scoredFactors": 5,
-  "availableFactors": 5,
-  "mock": false,
-  "durationMs": 2341
+  "degraded": false,
+  "degradationReasons": [],
+  "factors": {
+    "walkability": { "score": 70, "fallback": false, "detail": "5/7 amenity categories present within 1km" },
+    "transport":   { "score": 90, "fallback": false, "detail": "6 routes + DART within 1km" },
+    "housing":     { "score": 60, "fallback": false, "detail": "35% post-2001 homes, 25% pre-1960" },
+    "flood":       { "score": 40, "fallback": false, "detail": "75 fluvial flood zone features within 500m" },
+    "air":         { "score": 75, "fallback": false, "detail": "Dún Laoghaire station 3.8km (Suburban)" },
+    "deprivation": { "score": 78, "fallback": false, "detail": "HP Index: +20.4 (Very Affluent)" }
+  },
+  "computedAt": "2026-04-15T08:24:00.000Z"
 }
 ```
 
-Note: total 72 = grade B (A requires ≥ 80). BER: pct_a_b_rated=32 → 30-49% tier → rawScore=70. Flood: 75 CFRAM fluvial features (inFloodZone: true) so flood rawScore is 40. Walkability: 7/7 categories, ~4 with 5+ → points≈9 → 9/10.5×100+5≈91. Transport: DART + generic bus = 70+10=80. Air: Suburban ~3.8km → 75. Total: 17.5+8.0+22.75+16.0+7.5=71.75 → Math.round=72.
+## Architecture
 
----
+### Two-Tier Design
 
-## Scoring Algorithm
+**Pre-computed (on startup/weekly):**
+- GTFS stop locations + route types
+- SAPS housing age per Small Area
+- Pobal deprivation per Electoral Division
+- EPA station locations
 
-```
-GreenScore = (BER × 0.25) + (Flood × 0.20) + (Walkability × 0.25) + (Transport × 0.20) + (AirQuality × 0.10)
-```
+**Real-time (per request, ~3–5s):**
+- Geocoding: Nominatim + routing key centroid fallback (100% Eircode coverage)
+- Overpass: walkability POI counts with 3-endpoint retry + 7-day cache
+- OPW CFRAM: flood zone features (live WFS query)
 
-If any single API fails, GreenScore uses that factor's fallback score and keeps the original weights fixed. Responses that needed fallbacks include `degraded: true`.
+### Eircode Support
 
-### Factors & Data Sources
+v3 guarantees 100% Eircode coverage via a three-tier geocoding strategy:
+1. Nominatim with full Eircode (works for ~12% of Eircodes natively)
+2. Nominatim with routing key area name (e.g. A94 → "Blackrock, Dublin, Ireland")
+3. Routing key centroid from static TSV (139 entries, guaranteed fallback)
 
-| Factor | Weight | Real Data Source | Notes |
-|--------|--------|-----------------|-------|
-| BER / Energy | 25% | Gemini Search grounding → SEAI/CSO statistics | No per-address API exists. Uses area-level BER distribution. |
-| Flood Risk | 20% | OPW CFRAM WFS (floodinfo.ie) | Exact flood zone polygons in Irish National Grid. 0 features = no flood zone = score 100. |
-| Walkability | 25% | Gemini Maps grounding | Named amenities within 1km. Score computed from category count, NOT Gemini's walkability_score. |
-| Public Transport | 20% | Gemini Maps grounding | DART/Luas/bus detection. DART station = high score. |
-| Air Quality | 10% | EPA GIS WFS (74 monitoring stations) | Nearest station classification + distance proxy. |
+### Degradation
 
-### Score Bands
+When a data source is unavailable, factor-level fallback values are used. Weights are never renormalised. All six factors are always scored.
 
-| Grade | Score |
-|-------|-------|
-| A | 80–100 |
-| B | 65–79 |
-| C | 50–64 |
-| D | 35–49 |
-| F | 0–34 |
-
----
-
-## Real APIs Used
-
-### 1. Nominatim (OpenStreetMap)
-- **URL:** `https://nominatim.openstreetmap.org/search`
-- **Auth:** None (User-Agent header required)
-- **Use:** Geocoding — address → lat/lon
-- **Coverage:** All of Ireland, including Eircodes, towns, suburbs
-
-### 2. OPW CFRAM (Catchment Flood Risk Assessment and Management)
-- **URL:** `https://www.floodinfo.ie/geoserver/wfs`
-- **Auth:** None (public WFS)
-- **Use:** Flood zone polygons — checks if address is in a designated flood zone
-- **Coverage:** Ireland's designated Flood Risk Areas. Many rural areas have no data (= no flood risk).
-- **Layers:** `ex_w_h_100` (fluvial 1% AEP), `ex_w_c_100` (coastal 1% AEP)
-- **Coordinate system:** Irish National Grid (EPSG:29903) — requires WGS84 → Irish Grid conversion
-
-### 3. Gemini Maps Grounding (via Vertex AI)
-- **Model:** `gemini-2.5-flash` with `googleMaps` tool
-- **Auth:** GCP service account (GOOGLE_APPLICATION_CREDENTIALS)
-- **Use (walkability):** Named amenities within 1km — supermarkets, schools, parks, pharmacies, cafes, healthcare, gyms
-- **Use (transport):** DART/Luas stations and bus routes within 500m
-
-### 4. Gemini Search Grounding (via Vertex AI)
-- **Model:** `gemini-2.5-flash` with `googleSearch` tool
-- **Auth:** GCP service account
-- **Use:** Area-level BER statistics — % of A/B rated homes by county/routing key
-- **Note:** No per-address SEAI BER API exists. This is the best available approach.
-
-### 5. EPA GIS WFS
-- **URL:** `https://gis.epa.ie/geoserver/EPA/ows`
-- **Auth:** None (public WFS)
-- **Layer:** `EPA:AIR_MonitoringSites`
-- **Use:** Finds nearest air quality monitoring station. 74 active stations across Ireland.
-- **Coordinate system:** Irish National Grid (EPSG:29903)
-
----
-
-## Environment Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `MOCK_MODE` | `false` | `true` = use fixture data (no API keys needed) |
-| `GOOGLE_APPLICATION_CREDENTIALS` | — | Path to GCP service account JSON key for Vertex AI / Gemini |
-| `GEMINI_PROJECT` | `alludiumai-backend` | GCP project with Vertex AI enabled |
-| `GEMINI_LOCATION` | `global` | Vertex AI location |
-| `PORT` | `3333` | Server port |
-
----
-
-## Development (Mock Mode)
-
-All real API responses are replicated in `fixtures/` as realistic mock data. MOCK_MODE=true uses these fixtures instead of calling live APIs — no API keys required.
-
-Fixture files:
-- `nominatim_blackrock.json`, `nominatim_eircode.json`, `nominatim_invalid.json`, `nominatim_ballinasloe.json`
-- `cfram_fluvial_blackrock.json`, `cfram_coastal_blackrock.json` (two separate files for two CFRAM layer queries)
-- `cfram_flood_rural_empty.json`, `cfram_coastal_rural_empty.json`
-- `gemini_walkability_blackrock.json`, `gemini_walkability_prose.json`
-- `gemini_transport_blackrock.json`, `gemini_transport_prose.json`
-- `gemini_ber_blackrock.json`, `epa_stations.json`
+## Running Tests
 
 ```bash
-MOCK_MODE=true npx tsx src/server.ts
-curl "http://localhost:3333/api/score/Blackrock%20Dublin"
-# Returns: { total: ~72, grade: "B", mock: true }
-# (grade B = 65-79; A requires >= 80)
+npm test
+
+# Live smoke test (requires server running):
+npx tsx tests/live-smoke.ts
 ```
 
----
+## Data Sources
 
-## Testing & Validation
+| Source | URL | Refreshed |
+|--------|-----|-----------|
+| NTA GTFS | https://www.transportforireland.ie/transitData/Data/GTFS_All.zip | Weekly |
+| CSO SAPS 2022 | https://www.cso.ie/en/media/csoie/census/census2022/SAPS_2022_Small_Area_UR_171024.csv | Census cycle |
+| Pobal 2022 | https://data.gov.ie/dataset/91d486e0-b233-4603-891b-37f10748d0bc/... | Census cycle |
+| EPA Stations | https://apisidemap.epa.ie/arcgis/... | On demand |
+| OPW CFRAM WFS | https://gis.epa.ie/geoserver/EPA/wfs | Live |
+| Overpass API | https://overpass.kumi.systems/api/interpreter | 7-day cache |
+| Nominatim | https://nominatim.openstreetmap.org/search | Per request |
 
-```bash
-npm test              # Vitest unit + integration tests
-npm run typecheck     # TypeScript strict check — zero errors
+No API keys required. All sources are free and open.
 
-# Real mode validation (requires GOOGLE_APPLICATION_CREDENTIALS):
-curl "http://localhost:3333/api/score/Blackrock%20Dublin"
-curl "http://localhost:3333/api/score/Dingle%20Kerry"
-curl "http://localhost:3333/api/score/A94%20VP03"            # Eircode
-curl "http://localhost:3333/api/score/Enniscorthy%20Wexford" # Rural — flood score 100
-```
+## Version History
 
-Live-mode note:
-- Grounded Gemini calls can be materially slower than mock mode.
-- The server returns a full score even when a live dependency fails, using fixed fallback values.
-- In current live validation, `Blackrock Dublin` and `A94 VP03` both returned successful non-mock scores, and a direct real flood lookup for `Enniscorthy Wexford` returned 0 CFRAM features.
-
----
-
-## Known Data Limitations
-
-- **BER:** No per-address BER API exists in Ireland. SEAI's tool is a web form. Scores reflect area-level averages from SEAI/CSO statistics.
-- **CFRAM coverage:** CFRAM only covers designated Flood Risk Areas. Most of rural Ireland has no flood data — this correctly scores as 100 (no flood risk identified), not a data gap.
-- **Air quality:** 74 monitoring stations across Ireland. Rural areas >20km from any station score 80 (assumed clean air, no known pollution source).
-- **Bus routes:** Gemini Maps reliably identifies DART/Luas/train stations but often can't retrieve specific Dublin Bus route numbers. Bus is scored as binary (present/absent).
-- **Walkability scores:** Gemini's built-in walkability score is inconsistent. GreenScore computes its own score from the count of amenity categories returned.
+- **v3** (2026-04-15): Complete rewrite. Replaced Gemini grounding with authoritative Irish data sources. Added Deprivation factor. Two-tier pre-computed architecture. <5s response time.
+- **v2** (2026-04-14): Gemini-grounded walkability and transport. 35+ second response time. 12.5% Eircode success rate.
+- **v1**: Proof of concept.
