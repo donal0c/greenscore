@@ -1,0 +1,27 @@
+[
+  {
+    "place_id": 101,
+    "lat": "53.3262",
+    "lon": "-8.2181",
+    "class": "railway",
+    "type": "station",
+    "importance": 0.41,
+    "display_name": "Ballinasloe Railway Station, Ballinasloe, County Galway, Ireland",
+    "address": {
+      "county": "County Galway"
+    }
+  },
+  {
+    "place_id": 102,
+    "lat": "53.3273",
+    "lon": "-8.2194",
+    "class": "place",
+    "type": "town",
+    "importance": 0.52,
+    "display_name": "Ballinasloe, County Galway, Connacht, Ireland",
+    "address": {
+      "town": "Ballinasloe",
+      "county": "County Galway"
+    }
+  }
+]

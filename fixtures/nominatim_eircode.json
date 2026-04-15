@@ -1,0 +1,17 @@
+[
+  {
+    "place_id": 255860220,
+    "lat": "53.302115",
+    "lon": "-6.177980",
+    "class": "place",
+    "type": "postcode",
+    "importance": 0.53,
+    "display_name": "A94 VP03, Blackrock, Dún Laoghaire-Rathdown, County Dublin, Leinster, Ireland",
+    "address": {
+      "postcode": "A94 VP03",
+      "town": "Blackrock",
+      "county": "County Dublin",
+      "country_code": "ie"
+    }
+  }
+]

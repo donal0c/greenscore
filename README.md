@@ -10,7 +10,7 @@
 
 ## What It Does
 
-Enter any Irish address or Eircode. GreenScore geocodes it via OpenStreetMap (Nominatim), queries five real Irish public data sources in parallel, and returns a 0–100 sustainability score with a per-factor breakdown. Results appear in under five seconds.
+Enter any Irish address or Eircode. GreenScore geocodes it via OpenStreetMap (Nominatim), queries five real Irish public data sources in parallel, and returns a 0–100 sustainability score with a per-factor breakdown. Mock mode is near-instant; live grounded mode is slower because Gemini Maps/Search calls can take 20-35 seconds.
 
 ---
 
@@ -82,7 +82,7 @@ Note: total 72 = grade B (A requires ≥ 80). BER: pct_a_b_rated=32 → 30-49% t
 GreenScore = (BER × 0.25) + (Flood × 0.20) + (Walkability × 0.25) + (Transport × 0.20) + (AirQuality × 0.10)
 ```
 
-If any single API fails, its weight is redistributed across the remaining factors (graceful degradation).
+If any single API fails, GreenScore uses that factor's fallback score and keeps the original weights fixed. Responses that needed fallbacks include `degraded: true`.
 
 ### Factors & Data Sources
 
@@ -173,8 +173,6 @@ curl "http://localhost:3333/api/score/Blackrock%20Dublin"
 # Returns: { total: ~72, grade: "B", mock: true }
 # (grade B = 65-79; A requires >= 80)
 ```
-# (grade B = 65-79; A requires >= 80)
-```
 
 ---
 
@@ -190,6 +188,11 @@ curl "http://localhost:3333/api/score/Dingle%20Kerry"
 curl "http://localhost:3333/api/score/A94%20VP03"            # Eircode
 curl "http://localhost:3333/api/score/Enniscorthy%20Wexford" # Rural — flood score 100
 ```
+
+Live-mode note:
+- Grounded Gemini calls can be materially slower than mock mode.
+- The server returns a full score even when a live dependency fails, using fixed fallback values.
+- In current live validation, `Blackrock Dublin` and `A94 VP03` both returned successful non-mock scores, and a direct real flood lookup for `Enniscorthy Wexford` returned 0 CFRAM features.
 
 ---
 
