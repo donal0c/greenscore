@@ -1245,8 +1245,8 @@ Run all inputs and log results. Do not assert exact scores — assert ranges and
 5. Limerick fixture (John's A, Limerick City in limerick-disadvantaged.json) `deprivation.score <= 20` (disadvantaged area)
 6. No factor score is outside [0, 100]
 7. `total` always equals `Math.round(sum of weighted factors)` (verify arithmetic)
-8. `degraded: false` when all six factors return real data
-9. `degraded: true` and `degradationReasons.length > 0` when any factor falls back
+8. `degraded: false` when all six factors return real data (in mock mode with Blackrock fixture — all data present, no fallbacks needed)
+9. `degraded: true` and `degradationReasons.length > 0` when any factor falls back (test: mock Overpass returning error → walkability uses fallback 50 → degraded: true, degradationReasons includes "walkability")
 10. Overpass cache: calling fetchWalkability twice with same routingKey in same server process — second call completes in < 100ms (in-memory cache hit, no HTTP request)
 
 ### Edge Case Tests (tests/e2e.test.ts, mock mode)
