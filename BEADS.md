@@ -795,7 +795,7 @@ Verification: (100×0.20) + (70×0.20) + (24×0.20) + (40×0.15) + (55×0.10) + 
 3. `geocodeAddress("P51 Y070")` returns coordinates within 20km of Cork city centre (51.8985, -8.4756)
 4. `geocodeAddress("Blackrock, Dublin")` returns coordinates within 3km of (53.3018, -6.1788)
 5. `geocodeAddress("ZZZZZZ")` throws a GeocodingError
-6. `fetchWalkability(53.3018, -6.1788)` returns an array (may be empty if Overpass is down — no throw)
+6. `fetchWalkability(53.3018, -6.1788, "A94")` returns `OverpassResult` (may have empty pois if Overpass is down — error field set)
 7. `fetchFloodZones(315000, 228000)` returns `{ fluvialCount: number, coastalCount: number }`
 8. `loadEpaStations()` returns ≥ 50 stations
 9. `findStopsNearby(53.3018, -6.1788, 1.0)` returns ≥ 1 stop (DART at Blackrock)
@@ -1046,7 +1046,7 @@ degradationReasons = factors where fallback === true, mapped to human strings
 3. `scoreHousing` with `{ pre1919:12, y1919to1945:8, y1946to1960:15, ..., y2001to2010:35, y2011to2015:11, y2016plus:7, total:192 }`:
    - post2001 = 53, pctPost2001 = 0.276, baseScore = 33.1
    - pre1960 = 35, pctPre1960 = 0.182, penalty = 5.5
-   - raw = 27.6, score = **28**
+   - raw = 0.35×240 − 0.25×90 = 84−22.5 = 61.5, score = **62**
 4. `scoreFlood({ fluvialCount: 75, coastalCount: 0 })` → **40**
 5. `scoreFlood({ fluvialCount: 0, coastalCount: 8 })` → **60**
 6. `scoreFlood({ fluvialCount: 0, coastalCount: 0 })` → **100**
