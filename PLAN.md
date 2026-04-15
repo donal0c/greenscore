@@ -249,9 +249,7 @@ Coordinates: 53.3018, -6.1788
 
 
 
-¹ Walkability category table gives 85 for 6/7 categories. 72 reflects a density-adjusted estimate for the actual Overpass result (41 POIs across 6 categories). For implementation, use the category count table as specified — the 72 in these notes is the research-phase estimate only. The implemented formula uses 6/7 categories = **85**.
 
-² Housing score of 60 is the research-phase estimate for DLR. Actual score will be computed from SAPS data for the exact Small Area.
 
 ---
 
