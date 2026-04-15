@@ -1,5 +1,0 @@
-{
-  "_fixture": "gemini_ber_fallback",
-  "_description": "Prose response with no parseable percentage number — tests the pct_a_b_rated = 31 national default path",
-  "response": "Building energy ratings in Ireland vary considerably across counties. The Sustainable Energy Authority of Ireland (SEAI) has been working to improve the national housing stock's energy efficiency over recent years. Many older homes built before the 1990s have lower ratings, while newer builds tend to achieve better performance. County Dublin has seen improvements particularly in newer suburban developments. For accurate current statistics, please consult the SEAI's National BER Advisory Committee reports or the CSO's housing energy efficiency surveys."
-}
