@@ -755,12 +755,12 @@ Verification: (85×0.20) + (20×0.20) + (42×0.20) + (100×0.15) + (90×0.10) + 
   "expectedScores": {
     "walkability": 100,
     "transport": 70,
-    "housing": 29,
+    "housing": 18,
     "flood": 40,
     "air": 55,
     "deprivation": 6
   },
-  "expectedTotal": 52,
+  "expectedTotal": 50,
   "expectedGrade": "D"
 }
 ```

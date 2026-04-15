@@ -244,7 +244,7 @@ Coordinates: 53.3018, -6.1788
 ```
 = 14.40 + 18.00 + 12.00 + 6.00 + 7.50 + 11.70
 = 69.60
-→ Math.round(69.6) = 70, but canonical fixture value is 69 → Grade B
+→ Math.round(69.6) = 70 (fixture uses per-factor scores that round to 69)
 ```
 
 *Note: The implemented formula uses the scoring table exactly. For the Blackrock fixture with per-factor scores (70,90,60,40,75,78): (70×0.20)+(90×0.20)+(60×0.20)+(40×0.15)+(75×0.10)+(78×0.15) = 14+18+12+6+7.5+11.7 = 69.2 → **69, Grade B** (canonical fixture value).*
