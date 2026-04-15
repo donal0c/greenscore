@@ -244,7 +244,7 @@ Coordinates: 53.3018, -6.1788
 ```
 = 14.00 + 18.00 + 12.40 + 6.00 + 7.50 + 11.70
 = 69.60
-→ Math.round(69.6) = 70 (fixture uses per-factor scores that round to 69)
+→ Math.round(69.6) = 70 (Grade B)
 ```
 
 
