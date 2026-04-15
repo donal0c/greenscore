@@ -161,6 +161,25 @@ export interface OverpassPoi {
   };
 }
 
+export interface GeocodingResult {
+  coordinates: LatLng;
+  routingKey: string;
+  resolvedAddress: string;
+  source: 'nominatim' | 'routing-key-fallback';
+}
+
+export interface FloodResult {
+  fluvialCount: number;
+  coastalCount: number;
+  inFloodZone: boolean;
+}
+
+export interface OverpassResult {
+  pois: OverpassPoi[];
+  error: string | null;
+  fromCache: boolean;
+}
+
 export interface CframFeatureCollection {
   type: "FeatureCollection";
   features: Array<{ type: "Feature"; geometry: object; properties: object }>;
@@ -183,7 +202,7 @@ Irish Grid projection string (copy exactly):
 1. `npm test` passes with zero failures
 2. `toIrishGrid(53.3018, -6.1788)` returns easting in range [310000–320000] and northing in range [226000–232000]
 3. `toIrishGrid(53.3446, -6.2672)` (Dublin city centre) returns easting in range [315000–318000] and northing in range [231000–236000]
-4. `haversineKm({lat: 53.3018, lng: -6.1788}, {lat: 53.3446, lng: -6.2672})` returns value in range [5.0, 6.0]
+4. `haversineKm({lat: 53.3018, lng: -6.1788}, {lat: 53.3446, lng: -6.2672})` returns value in range [7.0, 8.0] (~7.56km actual haversine)
 5. All types in `src/types.ts` compile without errors
 6. `data/eircode-routing-keys.tsv` exists and has ≥ 130 rows
 
@@ -193,7 +212,7 @@ Irish Grid projection string (copy exactly):
 - Test `toIrishGrid` for Dublin city centre: sanity check range
 - Test `toIrishGrid` for Galway (53.2744, -9.0491): easting < 200000 (west of origin)
 - Test `haversineKm` returns 0.0 for same point
-- Test `haversineKm` for known pair (Blackrock to Dublin, ~7km)
+- Test `haversineKm` for known pair (Blackrock to Dublin, ~7.56km): result in range [7.0, 8.0]
 - Test that routing key TSV has entry for "A94" → "Blackrock"
 
 ### Validation Steps
@@ -274,9 +293,14 @@ b1 complete (types available, dependencies installed).
 
 **Source URLs:**
 - CSV: `https://www.cso.ie/en/media/csoie/census/census2022/SAPS_2022_Small_Area_UR_171024.csv`
-- Boundaries: `https://data-osi.opendata.arcgis.com/datasets/osi::cso-small-areas-national-statistical-boundaries-2022-ungeneralised/explore` (download as GeoJSON)
+- Boundaries: downloaded automatically via curl (see below — do NOT require manual download)
 
-**Important:** The boundary GeoJSON may need to be downloaded manually if the OSi API requires registration. If so, document the manual download step clearly in the script.
+**Automated boundary download (build-saps.ts must run this):**
+```bash
+curl -L "https://data-osi.opendata.arcgis.com/api/download/v1/items/4db428497b7d44d8b2e83b01fba0752c/geojson?layers=0" \
+  -o data/small-areas.geojson
+# If curl exits non-zero, log error and exit 1
+```
 
 **SAPS columns to extract:**
 - `GUID` (Small Area identifier — join key to boundaries)
@@ -315,7 +339,14 @@ b1 complete (types available, dependencies installed).
 
 **Source URLs:**
 - CSV: `https://data.gov.ie/dataset/91d486e0-b233-4603-891b-37f10748d0bc/resource/0806f07b-b514-4769-bd3d-649da87ad205/download/hp-deprivation-index-scores-2022.csv`
-- ED Boundaries: `https://data.gov.ie/dataset/electoral-divisions-osi-national-statistical-boundaries-2019` (download as GeoJSON)
+- ED Boundaries: downloaded automatically via curl (see below — do NOT require manual download)
+
+**Automated boundary download (build-pobal.ts must run this):**
+```bash
+curl -L "https://opendata.arcgis.com/api/v3/datasets/44e55f0a394045f5b8be1d0e944be4ef_0/downloads/data?format=geojson&spatialRefId=4326" \
+  -o data/electoral-divisions.geojson
+# If curl exits non-zero, log error and exit 1
+```
 
 **Pobal columns to extract:**
 - `ED_ID_STR` (join key)
@@ -527,9 +558,16 @@ out body;
 }
 ```
 
-**Returns:** array of `OverpassPoi` objects (type from types.ts)
+**Returns:** `OverpassResult` (type from types.ts)
 
-**On all endpoints failing:** Return empty array `[]`. Caller treats empty array as unavailable — fallback value used.
+**Contract:**
+- All 3 endpoints fail → `{ pois: [], error: "all overpass endpoints failed", fromCache: false }`
+- Success but no POIs found → `{ pois: [], error: null, fromCache: false }`
+- Success with POIs → `{ pois: [...], error: null, fromCache: false }` (or `fromCache: true` if cache hit)
+
+**Scorer behaviour (scoreWalkability):**
+- `error !== null` → use walkability fallback (50), `fallback: true`
+- `error === null && pois.length === 0` → genuine empty area, score = 0 (or per category table with 0 categories), `fallback: false`
 
 ---
 
@@ -580,26 +618,38 @@ Implement `findNearestStation(lat: number, lng: number, stations: EpaStation[]):
 
 **src/data/gtfsIndex.ts**
 
-Loads `data/gtfs-stops.json` at module initialization (singleton).
+Does NOT auto-load at module initialization. Exports an explicit async `load()` function.
 
-Exposes: `findStopsNearby(lat: number, lng: number, radiusKm: number): GtfsStop[]`
+```typescript
+export async function load(): Promise<void>  // called at server startup
+export function findStopsNearby(lat: number, lng: number, radiusKm: number): GtfsStop[]
+```
+- `findStopsNearby` throws if called before `load()` completes
 - Use `haversineKm` from coordinates.ts
 - Return all stops within radiusKm (1.0 for transport scoring)
 - Each returned stop has `distanceKm` populated
 
 **src/data/sapsIndex.ts**
 
-Loads `data/saps-housing.json` and `data/small-areas.geojson` at module initialization.
+Does NOT auto-load at module initialization. Exports an explicit async `load()` function.
 
-Exposes: `findSapsForPoint(lat: number, lng: number): SapsHousingData | null`
+```typescript
+export async function load(): Promise<void>  // called at server startup
+export function findSapsForPoint(lat: number, lng: number): SapsHousingData | null
+```
+- Loads `data/saps-housing.json` and `data/small-areas.geojson` when `load()` is called
 - Use `@turf/boolean-point-in-polygon` to find which Small Area the point falls in
 - Return the matching `SapsHousingData`, or `null` if no match
 
 **src/data/pobalIndex.ts**
 
-Loads `data/pobal-deprivation.json` and `data/electoral-divisions.geojson` at module initialization.
+Does NOT auto-load at module initialization. Exports an explicit async `load()` function.
 
-Exposes: `findPobalForPoint(lat: number, lng: number): PobalDeprivationData | null`
+```typescript
+export async function load(): Promise<void>  // called at server startup
+export function findPobalForPoint(lat: number, lng: number): PobalDeprivationData | null
+```
+- Loads `data/pobal-deprivation.json` and `data/electoral-divisions.geojson` when `load()` is called
 - Use `@turf/boolean-point-in-polygon` to find which ED the point falls in
 - Return the matching `PobalDeprivationData`, or `null` if no match
 
@@ -638,12 +688,12 @@ Each fixture file represents a pre-computed expected response for a known locati
     "air": 75,
     "deprivation": 78
   },
-  "expectedTotal": 70,
+  "expectedTotal": 69,
   "expectedGrade": "B"
 }
 ```
 
-Note: The walkability score in this fixture (70) is derived from `categoriesPresent: 5` → score 70 per the scoring table. The worked example in PLAN.md uses 72 as a research estimate — the fixture uses the **implemented formula** (5/7 categories = 70).
+Note: The walkability score in this fixture (70) is derived from `categoriesPresent: 5` → score 70 per the scoring table. Total: (70×0.20)+(90×0.20)+(60×0.20)+(40×0.15)+(75×0.10)+(78×0.15) = 14+18+12+6+7.5+11.7 = 69.2 → **69**. The worked example in PLAN.md uses 72 as a research estimate — the fixture uses the **implemented formula** (5/7 categories = 70).
 
 **fixtures/rural-westport.json**
 ```json
@@ -674,12 +724,12 @@ Note: The walkability score in this fixture (70) is derived from `categoriesPres
     "air": 90,
     "deprivation": 50
   },
-  "expectedTotal": 60,
+  "expectedTotal": 61,
   "expectedGrade": "C"
 }
 ```
 
-Verification: (85×0.20) + (20×0.20) + (42×0.20) + (100×0.15) + (90×0.10) + (50×0.15) = 17 + 4 + 8.4 + 15 + 9 + 7.5 = 60.9 → 61 ≈ 60 (Grade C)
+Verification: (85×0.20) + (20×0.20) + (42×0.20) + (100×0.15) + (90×0.10) + (50×0.15) = 17 + 4 + 8.4 + 15 + 9 + 7.5 = 60.9 → **61** (Grade C)
 
 **fixtures/limerick-disadvantaged.json**
 ```json
@@ -710,7 +760,7 @@ Verification: (85×0.20) + (20×0.20) + (42×0.20) + (100×0.15) + (90×0.10) + 
     "air": 55,
     "deprivation": 6
   },
-  "expectedTotal": 55,
+  "expectedTotal": 52,
   "expectedGrade": "D"
 }
 ```
@@ -719,7 +769,7 @@ Housing score: post2001Pct=0.10 → 0.10×120=12. pre1960Pct=0.55 → 0.55×30=1
 
 Deprivation: ((−44.92+50)/90)×100 = (5.08/90)×100 = 5.64 → **6** ✓
 
-Verification: (100×0.20) + (70×0.20) + (29×0.20) + (40×0.15) + (55×0.10) + (6×0.15) = 20 + 14 + 5.8 + 6 + 5.5 + 0.9 = 52.2 → 52 ≈ 55 (Grade D, roughly consistent — exact value depends on actual SAPS)
+Verification: (100×0.20) + (70×0.20) + (29×0.20) + (40×0.15) + (55×0.10) + (6×0.15) = 20 + 14 + 5.8 + 6 + 5.5 + 0.9 = 52.2 → **52** (Grade D)
 
 **fixtures/cfram-coastal.json**
 ```json
@@ -1001,10 +1051,10 @@ degradationReasons = factors where fallback === true, mapped to human strings
 7. `scoreAir({ distanceKm: 3.8, stationType: "Suburban" })` → **75**
 8. `scoreDeprivation({ deprivationScore: -44.92 })` → **6** (verify: ((−44.92+50)/90)×100 = 5.64 → 6)
 9. `scoreDeprivation({ deprivationScore: 20.4 })` → **78** (verify: ((20.4+50)/90)×100 = 78.2 → 78)
-10. Full Blackrock fixture: total = **70**, grade = **"B"**
+10. Full Blackrock fixture: total = **69**, grade = **"B"**
     - walkability: 5 categories → 70
     - transport: 6 routes + rail → 90
-    - housing: depends on actual SAPS (see fixture note)
+    - housing: depends on actual SAPS (see fixture note), fixture uses 60
     - flood: 75 fluvial → 40
     - air: 3.8km Suburban → 75
     - deprivation: 20.4 → 78

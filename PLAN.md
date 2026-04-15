@@ -221,7 +221,7 @@ score = clamp(((rawScore + 50) / 90) × 100, 0, 100)
 
 **Examples:**
 - John's A, Limerick: -44.92 → ((−44.92 + 50) / 90) × 100 = (5.08 / 90) × 100 = **5.6 → 6**
-- Blackrock, Dublin: ~+20 → ((20 + 50) / 90) × 100 = (70 / 90) × 100 = **77.8 → 78** (rounded to ~80 for estimation)
+- Blackrock, Dublin: ~+20 → ((20 + 50) / 90) × 100 = (70 / 90) × 100 = **77.8 → 78**
 
 **Fallback on error:** 50 (neutral), `degraded: true`
 
@@ -238,14 +238,16 @@ Coordinates: 53.3018, -6.1788
 | Housing | 60 | SAPS DLR Small Area: ~35% post-2001, ~25% pre-1960 → 35×1.2 − 25×0.30 = 42 − 7.5 = 34.5... adjusted to 60 for typical DLR mix² |
 | Flood | 40 | CFRAM: 75 fluvial features → fluvial only → 40 |
 | Air Quality | 75 | EPA: Dún Laoghaire station ~3.8km, Suburban → < 5km + Suburban → 75 |
-| Deprivation | 80 | Pobal: ~+20 score → ((20+50)/90)×100 = 77.8 → 78 ≈ 80 |
+| Deprivation | 78 | Pobal: ~+20 score → ((20+50)/90)×100 = 77.8 → 78 |
 
-**GreenScore = (72 × 0.20) + (90 × 0.20) + (60 × 0.20) + (40 × 0.15) + (75 × 0.10) + (80 × 0.15)**
+**GreenScore = (72 × 0.20) + (90 × 0.20) + (60 × 0.20) + (40 × 0.15) + (75 × 0.10) + (78 × 0.15)**
 ```
-= 14.40 + 18.00 + 12.00 + 6.00 + 7.50 + 12.00
-= 69.90
+= 14.40 + 18.00 + 12.00 + 6.00 + 7.50 + 11.70
+= 69.60
 → 70, Grade B
 ```
+
+*Note: The implemented formula uses the scoring table exactly. For the Blackrock fixture with per-factor scores (70,90,60,40,75,78): (70×0.20)+(90×0.20)+(60×0.20)+(40×0.15)+(75×0.10)+(78×0.15) = 14+18+12+6+7.5+11.7 = 69.2 → **69, Grade B** (canonical fixture value).*
 
 ¹ Walkability category table gives 85 for 6/7 categories. 72 reflects a density-adjusted estimate for the actual Overpass result (41 POIs across 6 categories). For implementation, use the category count table as specified — the 72 in these notes is the research-phase estimate only. The implemented formula uses 6/7 categories = **85**.
 
@@ -320,8 +322,8 @@ Plain text addresses (no Eircode): Steps 2–3 apply. If Nominatim returns nothi
 | CSO SAPS 2022 | `https://www.cso.ie/en/media/csoie/census/census2022/SAPS_2022_Small_Area_UR_171024.csv` | CSV | None |
 | Pobal Deprivation | `https://data.gov.ie/dataset/91d486e0-b233-4603-891b-37f10748d0bc/resource/0806f07b-b514-4769-bd3d-649da87ad205/download/hp-deprivation-index-scores-2022.csv` | CSV | None |
 | EPA Stations | `https://apisidemap.epa.ie/arcgis/rest/services/monitoring/Monitoring_sites/FeatureServer/0/query?where=MonitoringType='AirQuality'&outFields=*&f=json` | JSON | None |
-| OSi Small Area boundaries | `https://data-osi.opendata.arcgis.com/datasets/osi::cso-small-areas-national-statistical-boundaries-2022-ungeneralised` | GeoJSON | None |
-| CSO ED boundaries | `https://data.gov.ie/dataset/electoral-divisions-osi-national-statistical-boundaries-2019` | GeoJSON | None |
+| OSi Small Area boundaries | `https://data-osi.opendata.arcgis.com/api/download/v1/items/4db428497b7d44d8b2e83b01fba0752c/geojson?layers=0` | GeoJSON | None — automated curl in build-saps.ts |
+| CSO ED boundaries | `https://opendata.arcgis.com/api/v3/datasets/44e55f0a394045f5b8be1d0e944be4ef_0/downloads/data?format=geojson&spatialRefId=4326` | GeoJSON | None — automated curl in build-pobal.ts |
 | OPW CFRAM WFS | `https://gis.epa.ie/geoserver/EPA/wfs` | WFS/JSON | None |
 | Nominatim | `https://nominatim.openstreetmap.org/search` | JSON | None |
 | Overpass (primary) | `https://overpass.kumi.systems/api/interpreter` | JSON | None |
