@@ -134,3 +134,25 @@ Structure it like `first_pass_handoff.md`:
 - Do not create a database — pre-computed JSON files only
 - Do not require any API keys — all data sources are free
 - Do not write code that cannot be tested in mock mode
+
+## Bead Workflow (MANDATORY)
+
+When you start working on a bead:
+```bash
+bd update <bead-id> --status in_progress
+```
+
+When you FINISH a bead (all acceptance criteria met, tests passing):
+```bash
+bd close <bead-id>
+bd sync
+git add -A && git commit -m "close: <bead-id> — <bead title>"
+```
+
+**You MUST close the bead before moving to the next one.** Work is not complete until `bd close` has run.
+
+To see available work:
+```bash
+bd list          # shows open beads
+bd show <id>     # shows bead detail
+```
