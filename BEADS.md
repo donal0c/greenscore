@@ -1294,3 +1294,118 @@ console.assert(Math.round(computed) === expected, 'ARITHMETIC MISMATCH');
 | b6 | E2E Validation | Real Irish addresses, edge cases | e2e.test.ts + live-smoke.ts |
 
 **Total:** ~2,500 lines of TypeScript across 20+ files, zero external paid APIs, < 5s per score.
+
+---
+
+## b7: UI Redesign — Make It Stunning
+
+**Objective:** Completely redesign `public/index.html` to create a premium, screenshot-worthy interface. The current UI is functional but boring. This bead transforms it into something users would share.
+
+**Dependencies:** b5 complete (working server + existing UI)
+
+**Model recommendation:** Use Claude Opus 4.7 or equivalent frontier model — this is a creative design task, not a logic task.
+
+**Files to Modify:**
+- `public/index.html` — complete rewrite of the single-page app
+
+**DO NOT modify:** `src/server.ts`, `src/types.ts`, or any backend code. The API contract stays the same.
+
+---
+
+### Design Brief
+
+**Vibe:** Bloomberg terminal meets Stripe docs. Premium, dark, confident.
+
+**Required elements:**
+1. **Search** — Large input: "Enter any Irish address or Eircode..." with submit button
+2. **Score ring** — Animated SVG circle (0-100) that fills on load with smooth easing. Score number in center, grade letter below.
+3. **Grade display** — Big, bold, color-coded: A+=emerald, A=green, B=blue, C=amber, D=orange, F=red
+4. **Factor cards** — 6 cards, each with:
+   - Emoji icon (🚶 walkability, 🚌 transport, 🏠 housing, 🌊 flood, 💨 air, 📊 deprivation)
+   - Factor name
+   - Score (0-100) with color-coded progress bar
+   - Detail text (from API `factor.detail` field)
+   - Subtle "fallback" badge if `factor.fallback === true`
+5. **Degradation warning** — Amber banner when `response.degraded === true` listing reasons
+6. **Loading state** — Skeleton animation while waiting for API
+7. **Error state** — Clear error message, retry button
+8. **Footer** — "Data from Overpass, NTA GTFS, CSO Census, OPW CFRAM, EPA, Pobal HP Index"
+9. **Background** — Subtle grain texture or radial gradient, not flat black
+
+**Design rules:**
+- No external CSS frameworks (no Tailwind CDN, no Bootstrap)
+- No external JS libraries
+- All CSS and JS embedded in the single HTML file
+- Mobile-first responsive design
+- Animations should be CSS-only where possible (no heavy JS animation libraries)
+- Color palette: dark background (#0a0f1a), card surfaces (#141b2d), accent green (#10b981), text white (#f1f5f9)
+
+### API Contract (DO NOT CHANGE)
+
+**Endpoint:** `GET /api/score/:address`
+
+**Response shape:**
+```json
+{
+  "address": "Blackrock Dublin",
+  "displayName": "Blackrock, Dún Laoghaire-Rathdown...",
+  "total": 70,
+  "grade": "B",
+  "factors": [
+    {
+      "name": "Walkability",
+      "weight": 0.20,
+      "rawScore": 70,
+      "weightedScore": 14.0,
+      "fallback": false,
+      "detail": "5/7 amenity categories present within 1km"
+    }
+  ],
+  "scoredFactors": 5,
+  "availableFactors": 5,
+  "mock": false,
+  "durationMs": 3200,
+  "degraded": false,
+  "degradationReasons": [],
+  "computedAt": "2026-04-15T..."
+}
+```
+
+### Acceptance Criteria
+
+- `GET /` returns the redesigned HTML page
+- Search form submits to `/api/score/:address` and renders results
+- Score ring animates from 0 to the actual score value on load
+- All 6 factors display with correct icons, scores, and detail text
+- Grade letter is prominently displayed with correct color
+- Loading state shows skeleton animation
+- Error state shows error message with retry option
+- Page is responsive (looks good on 375px mobile and 1440px desktop)
+- No console errors
+- No external network requests (everything self-contained)
+
+### Test Requirements
+
+- Visual: open in browser, search "Blackrock Dublin", verify all elements render
+- Mobile: resize to 375px width, verify layout doesn't break
+- Error: search "ZZZZZZ", verify error state displays
+- Loading: verify skeleton animation appears during API call
+
+### Validation Steps
+
+```bash
+# Start the server
+npm start
+
+# Open in browser
+open http://localhost:3000
+
+# Test with known address
+# Enter "Blackrock Dublin" → should see animated score, 6 factor cards, footer
+
+# Test mobile
+# Open browser dev tools → responsive mode → 375px width
+
+# Test error
+# Enter "ZZZZZZ" → should see error message
+```
