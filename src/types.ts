@@ -67,6 +67,8 @@ export interface FactorResult {
 
 export interface GreenScoreResult {
   address: string;
+  resolvedAddress: string;
+  geocodingSource: "nominatim" | "routing-key-area" | "routing-key-fallback";
   coordinates: LatLng;
   routingKey: string;
   total: number;
@@ -100,7 +102,7 @@ export interface GeocodingResult {
   coordinates: LatLng;
   routingKey: string;
   resolvedAddress: string;
-  source: "nominatim" | "routing-key-fallback";
+  source: "nominatim" | "routing-key-area" | "routing-key-fallback";
 }
 
 export interface FloodResult {

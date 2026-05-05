@@ -26,31 +26,19 @@ describe("geocodeAddress", () => {
     vi.restoreAllMocks();
   });
 
-  it("falls back to routing key town when full eircode is not found", async () => {
+  it("falls back to routing-key centroid when full eircode is not found", async () => {
     const fetchMock = vi.mocked(globalThis.fetch);
-    fetchMock
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify([]), { status: 200 }),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify([
-            {
-              lat: "53.3018",
-              lon: "-6.1788",
-              display_name: "Blackrock, Dublin, Ireland",
-            },
-          ]),
-          { status: 200 },
-        ),
-      );
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify([]), { status: 200 }),
+    );
 
     const result = await geocodeAddress("A94 VP03");
 
     expect(result.routingKey).toBe("A94");
-    expect(result.source).toBe("nominatim");
-    expect(result.coordinates.lat).toBeCloseTo(53.3018, 4);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.source).toBe("routing-key-fallback");
+    expect(result.resolvedAddress).toBe("Blackrock");
+    expect(result.coordinates.lat).toBeCloseTo(53.3015, 4);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("falls back to centroid when area geocoding also fails", async () => {
@@ -65,7 +53,23 @@ describe("geocodeAddress", () => {
     expect(result.source).toBe("routing-key-fallback");
     expect(result.coordinates.lat).toBeCloseTo(53.2719, 3);
     expect(result.coordinates.lng).toBeCloseTo(-9.0489, 3);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the P51 routing-key centroid when P51 Y070 is absent from Nominatim", async () => {
+    const fetchMock = vi.mocked(globalThis.fetch);
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify([]), { status: 200 }),
+    );
+
+    const result = await geocodeAddress("P51 Y070");
+
+    expect(result.routingKey).toBe("P51");
+    expect(result.source).toBe("routing-key-fallback");
+    expect(result.resolvedAddress).toBe("Mallow");
+    expect(result.coordinates.lat).toBeCloseTo(52.1333, 4);
+    expect(result.coordinates.lng).toBeCloseTo(-8.6333, 4);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("geocodes a plain text address", async () => {

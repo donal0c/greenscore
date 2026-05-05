@@ -1,153 +1,171 @@
-# GreenScore v3
+# GreenScore
 
-Rate any Irish address or Eircode across 6 environmental and liveability factors. Score delivered in under 5 seconds.
+GreenScore rates an Irish address or Eircode across six environmental and liveability signals, returning a 0-100 score, grade, and factor breakdown.
 
-## What It Does
+The app is a lightweight TypeScript/Hono service with a single static HTML/CSS/JavaScript frontend. It uses public Irish/open data sources and does not require API keys.
 
-Submit any Irish address or Eircode → get a score from 0–100 and a grade (A+ to F), broken down across:
+## Features
 
-| Factor | Source | Weight |
-|--------|--------|--------|
-| Walkability | OpenStreetMap (Overpass API) | 20% |
-| Public Transport | NTA GTFS static data | 20% |
-| Housing Age | CSO SAPS 2022 (Census data) | 20% |
-| Flood Risk | OPW CFRAM WFS | 15% |
-| Air Quality | EPA monitoring stations | 10% |
-| Deprivation | Pobal HP Index 2022 | 15% |
+- Irish address and Eircode search
+- 0-100 GreenScore with A+ to F grading
+- Six weighted factors:
+  - Walkability from OpenStreetMap/Overpass
+  - Public transport from NTA GTFS
+  - Housing age from CSO SAPS
+  - Flood risk from OPW CFRAM WFS
+  - Air quality from EPA monitoring stations
+  - Deprivation from Pobal HP Index
+- Explicit degraded/fallback status when a live or local data source is unavailable
+- Eircode routing-key fallback for coverage when exact public geocoding is unavailable
+- Responsive “Irish Environmental Instrument” UI
 
-All data sources are free, authoritative, and Irish.
+## How Scoring Works
 
-## Example
-
-**Blackrock, Co. Dublin (A94)**
-
-| Factor | Score |
-|--------|-------|
-| Walkability | 70 |
-| Transport | 90 |
-| Housing Age | 62 |
-| Flood Risk | 40 |
-| Air Quality | 75 |
-| Deprivation | 78 |
-| **Total** | **70 — Grade B** |
-
+```text
+GreenScore =
+  Walkability * 0.20 +
+  Transport   * 0.20 +
+  Housing     * 0.20 +
+  Flood       * 0.15 +
+  Air         * 0.10 +
+  Deprivation * 0.15
 ```
-(70×0.20) + (90×0.20) + (60×0.20) + (40×0.15) + (75×0.10) + (78×0.15)
-= 14.0 + 18.0 + 12.4 + 6.0 + 7.5 + 11.7 = 69.6 → 70 (Grade B)
-```
+
+Weights are fixed. If a factor cannot be computed, GreenScore uses that factor’s defined fallback value and marks the result as degraded. Weights are never renormalised.
+
+## Eircode Precision
+
+Exact Eircode address-point coordinates are not bundled with this app. When Nominatim resolves an exact Eircode, GreenScore uses that public result. When it does not, GreenScore falls back to the Eircode routing-key centroid and labels that clearly in the API and UI.
+
+For example, `P51 Y070` is scored against the `P51` Mallow routing-key centroid unless an exact public geocoding result is available.
+
+## Requirements
+
+- Node.js 20+
+- npm
+
+No API keys are required.
 
 ## Setup
 
-### 1. Install dependencies
+Install dependencies:
+
 ```bash
 npm install
 ```
 
-### 2. Build data files (run once, ~10 minutes)
+Build generated data files:
+
 ```bash
 npm run build:all
 ```
 
-This downloads and parses:
-- NTA GTFS_All.zip → ~14,000 transit stops
-- CSO SAPS 2022 CSV → 18,919 Small Areas with housing age data
-- Pobal HP Deprivation Index 2022 → 3,420 Electoral Divisions
-- EPA air quality monitoring stations → 74 stations
+This downloads and generates the runtime JSON/GeoJSON files under `data/`. Generated data files are intentionally ignored by Git because they are derived artifacts and some boundary files are large.
 
-Output files saved to `data/`.
+Start the app:
 
-### 3. Start the server
 ```bash
 npm run dev
 ```
 
-Open http://localhost:3000
+Open:
+
+```text
+http://localhost:3000
+```
+
+To use another port:
+
+```bash
+PORT=4321 npm run dev
+```
 
 ## API
 
-```
+```http
 GET /api/score/:address
 ```
 
-**Example:**
+Example:
+
 ```bash
 curl "http://localhost:3000/api/score/A94%20VP03"
-curl "http://localhost:3000/api/score/Blackrock%2C%20Dublin"
 ```
 
-**Response:**
+Response shape:
+
 ```json
 {
   "address": "A94 VP03",
-  "coordinates": { "lat": 53.3018, "lng": -6.1788 },
+  "resolvedAddress": "Blackrock",
+  "geocodingSource": "routing-key-fallback",
+  "coordinates": { "lat": 53.3015, "lng": -6.1778 },
   "routingKey": "A94",
-  "total": 69,
+  "total": 70,
   "grade": "B",
   "degraded": false,
   "degradationReasons": [],
   "factors": {
-    "walkability": { "score": 70, "fallback": false, "detail": "5/7 amenity categories present within 1km" },
-    "transport":   { "score": 90, "fallback": false, "detail": "6 routes + DART within 1km" },
-    "housing":     { "score": 62, "fallback": false, "detail": "35% post-2001 homes, 25% pre-1960" },
-    "flood":       { "score": 40, "fallback": false, "detail": "75 fluvial flood zone features within 500m" },
-    "air":         { "score": 75, "fallback": false, "detail": "Dún Laoghaire station 3.8km (Suburban)" },
-    "deprivation": { "score": 78, "fallback": false, "detail": "HP Index: +20.4 (Very Affluent)" }
+    "walkability": { "score": 70, "fallback": false, "detail": "5 of 7 amenity categories found within 1km" },
+    "transport": { "score": 90, "fallback": false, "detail": "6 routes within 1km including rail/tram" },
+    "housing": { "score": 62, "fallback": false, "detail": "35% built since 2001, 25% built before 1960" },
+    "flood": { "score": 40, "fallback": false, "detail": "75 fluvial flood zones within 500m" },
+    "air": { "score": 75, "fallback": false, "detail": "Suburban monitoring station 3.8km away" },
+    "deprivation": { "score": 78, "fallback": false, "detail": "Very Affluent (20.4)" }
   },
-  "computedAt": "2026-04-15T08:24:00.000Z"
+  "computedAt": "2026-05-05T08:24:00.000Z"
 }
 ```
 
-## Architecture
+## Scripts
 
-### Two-Tier Design
+```bash
+npm run build:gtfs
+npm run build:saps
+npm run build:pobal
+npm run build:epa
+npm run build:all
+npm run dev
+npm test
+```
 
-**Pre-computed (on startup/weekly):**
-- GTFS stop locations + route types
-- SAPS housing age per Small Area
-- Pobal deprivation per Electoral Division
-- EPA station locations
+Live smoke test, with the app already running:
 
-**Real-time (per request, ~3–5s):**
-- Geocoding: Nominatim + routing key centroid fallback (100% Eircode coverage)
-- Overpass: walkability POI counts with 3-endpoint retry + 7-day cache
-- OPW CFRAM: flood zone features (live WFS query)
+```bash
+GREEN_SCORE_BASE_URL=http://localhost:3000 npx tsx tests/live-smoke.ts
+```
 
-### Eircode Support
+## Validation
 
-v3 guarantees 100% Eircode coverage via a three-tier geocoding strategy:
-1. Nominatim with full Eircode (works for ~12% of Eircodes natively)
-2. Nominatim with routing key area name (e.g. A94 → "Blackrock, Dublin, Ireland")
-3. Routing key centroid from static TSV (139 entries, guaranteed fallback)
-
-### Degradation
-
-When a data source is unavailable, factor-level fallback values are used. Weights are never renormalised. All six factors are always scored.
-
-## Running Tests
+Run the main checks:
 
 ```bash
 npm test
-
-# Live smoke test (requires server running):
-npx tsx tests/live-smoke.ts
+npx tsc --noEmit
 ```
 
-## Data Sources
+Current test coverage includes:
 
-| Source | URL | Refreshed |
-|--------|-----|-----------|
-| NTA GTFS | https://www.transportforireland.ie/transitData/Data/GTFS_All.zip | Weekly |
-| CSO SAPS 2022 | https://www.cso.ie/en/media/csoie/census/census2022/SAPS_2022_Small_Area_UR_171024.csv | Census cycle |
-| Pobal 2022 | https://data.gov.ie/dataset/91d486e0-b233-4603-891b-37f10748d0bc/... | Census cycle |
-| EPA Stations | airquality.ie feed (fallback from apisidemap.epa.ie) | On demand |
-| OPW CFRAM WFS | https://gis.epa.ie/geoserver/EPA/wfs | Live |
-| Overpass API | https://overpass.kumi.systems/api/interpreter | 7-day cache |
-| Nominatim | https://nominatim.openstreetmap.org/search | Per request |
+- coordinate conversion
+- routing-key loading
+- geocoding fallback behaviour
+- factor scoring
+- weighted score composition
+- Overpass cache behaviour
 
-No API keys required. All sources are free and open.
+## Data Files
 
-## Version History
+Only `data/eircode-routing-keys.tsv` is committed.
 
-- **v3** (2026-04-15): Complete rewrite. Replaced Gemini grounding with authoritative Irish data sources. Added Deprivation factor. Two-tier pre-computed architecture. <5s response time.
-- **v2** (2026-04-14): Gemini-grounded walkability and transport. 35+ second response time. 12.5% Eircode success rate.
-- **v1**: Proof of concept.
+The following files are generated locally by `npm run build:all` and ignored by Git:
+
+- `data/gtfs-stops.json`
+- `data/saps-housing.json`
+- `data/pobal-deprivation.json`
+- `data/epa-stations.json`
+- `data/small-areas.geojson`
+- `data/electoral-divisions.geojson`
+
+## Licence
+
+MIT

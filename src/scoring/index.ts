@@ -98,6 +98,8 @@ export async function computeGreenScore(address: string): Promise<GreenScoreResu
 
   return {
     address,
+    resolvedAddress: geocoded.resolvedAddress,
+    geocodingSource: geocoded.source,
     coordinates: geocoded.coordinates,
     routingKey: geocoded.routingKey,
     total,

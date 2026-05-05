@@ -37,17 +37,6 @@ export async function geocodeAddress(input: string): Promise<GeocodingResult> {
       throw new GeocodingError();
     }
 
-    const areaQuery = buildAreaQuery(routingKeyRecord);
-    const areaMatch = await searchNominatim(areaQuery);
-    if (areaMatch) {
-      return {
-        coordinates: areaMatch.coordinates,
-        routingKey,
-        resolvedAddress: areaMatch.resolvedAddress,
-        source: "nominatim",
-      };
-    }
-
     return {
       coordinates: {
         lat: routingKeyRecord.lat,
@@ -118,12 +107,4 @@ async function searchNominatim(
     },
     resolvedAddress: match.display_name ?? query,
   };
-}
-
-function buildAreaQuery(routingKey: RoutingKey): string {
-  const parts = [routingKey.town, routingKey.county, "Ireland"]
-    .map((value) => value.trim())
-    .filter(Boolean);
-
-  return parts.join(", ");
 }
