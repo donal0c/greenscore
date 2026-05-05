@@ -1,10 +1,9 @@
 // GreenScore scoring endpoint as a Netlify Function.
 //
-// Reads pre-built static JSON fixtures from the repo-bundled data/ directory
-// (declared via `included_files` in netlify.toml) and computes a score for an
-// Irish address or Eircode. Large polygon GeoJSONs are replaced with small
-// pre-computed centroid files (built via scripts/build-centroids.mjs) so the
-// function bundle stays under Netlify's size limits.
+// All static data is loaded synchronously from the repo-bundled data/ dir
+// (declared via `included_files` in netlify.toml). Runtime-only data —
+// walkability (Overpass) and flood zones (OPW CFRAM) — is fetched on demand
+// with graceful fallback when the upstream API is unavailable.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -35,10 +34,11 @@ const IRISH_GRID_PROJECTION =
 proj4.defs("IRISH_GRID", IRISH_GRID_PROJECTION);
 
 const DATA_ROOT = resolveDataRoot();
-
-let cache = null;
 const walkabilityCache = new Map();
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+// Module-scope data cache — loaded once per cold start.
+const DATA = loadData();
 
 function resolveDataRoot() {
   const candidates = [
@@ -54,37 +54,31 @@ function resolveDataRoot() {
   return candidates[0];
 }
 
+function readJson(file) {
+  return JSON.parse(fs.readFileSync(path.join(DATA_ROOT, file), "utf8"));
+}
+
 function loadData() {
-  if (cache) {
-    return cache;
-  }
-
-  const read = (file) =>
-    JSON.parse(fs.readFileSync(path.join(DATA_ROOT, file), "utf8"));
-
-  const gtfsStops = read("gtfs-stops.json");
-  const sapsHousing = read("saps-housing.json");
-  const pobalDeprivation = read("pobal-deprivation.json");
-  const epaStations = read("epa-stations.json");
-  const smallAreaCentroids = read("small-area-centroids.json");
-  const edCentroids = read("ed-centroids.json");
+  const transitLookup = readJson("transit-lookup.json");
+  const epaStations = readJson("epa-stations.json");
+  const smallAreaCentroids = readJson("small-area-centroids.json");
+  const edCentroids = readJson("ed-centroids.json");
+  const sapsHousing = readJson("saps-housing.json");
+  const pobalDeprivation = readJson("pobal-deprivation.json");
   const routingKeys = parseRoutingKeys(
     fs.readFileSync(path.join(DATA_ROOT, "eircode-routing-keys.tsv"), "utf8"),
   );
 
-  const sapsByGuid = new Map(sapsHousing.map((row) => [row.smallAreaId, row]));
-  const pobalByEdId = new Map(pobalDeprivation.map((row) => [row.edId, row]));
-
-  cache = {
-    gtfsStops,
+  return {
+    transitCells: transitLookup.cells,
+    transitCellSize: transitLookup.cellSize,
     epaStations,
     smallAreaCentroids,
     edCentroids,
     routingKeys,
-    sapsByGuid,
-    pobalByEdId,
+    sapsByGuid: new Map(sapsHousing.map((row) => [row.smallAreaId, row])),
+    pobalByEdId: new Map(pobalDeprivation.map((row) => [row.edId, row])),
   };
-  return cache;
 }
 
 function parseRoutingKeys(tsv) {
@@ -125,11 +119,16 @@ function parseRoutingKeys(tsv) {
 
 function extractLatLng(fields) {
   for (let i = 0; i < fields.length - 1; i += 1) {
-    const lat = Number(fields[i]?.trim());
-    const lng = Number(fields[i + 1]?.trim());
+    const latStr = fields[i]?.trim();
+    const lngStr = fields[i + 1]?.trim();
+    if (!latStr || !lngStr) continue;
+    const lat = Number(latStr);
+    const lng = Number(lngStr);
     if (
       Number.isFinite(lat) &&
       Number.isFinite(lng) &&
+      lat !== 0 &&
+      lng !== 0 &&
       Math.abs(lat) <= 90 &&
       Math.abs(lng) <= 180
     ) {
@@ -178,8 +177,7 @@ async function geocodeAddress(input) {
   }
 
   if (routingKey) {
-    const { routingKeys } = loadData();
-    const record = routingKeys.get(routingKey.toUpperCase());
+    const record = DATA.routingKeys.get(routingKey.toUpperCase());
     if (!record) {
       throw new GeocodingError();
     }
@@ -207,9 +205,7 @@ async function searchNominatim(query) {
       headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
       signal: AbortSignal.timeout(5000),
     });
-    if (!response.ok) {
-      throw new GeocodingError();
-    }
+    if (!response.ok) return null;
     const payload = await response.json();
     const match = payload[0];
     if (!match) return null;
@@ -217,8 +213,7 @@ async function searchNominatim(query) {
       coordinates: { lat: Number(match.lat), lng: Number(match.lon) },
       resolvedAddress: match.display_name ?? query,
     };
-  } catch (err) {
-    if (err instanceof GeocodingError) throw err;
+  } catch {
     return null;
   }
 }
@@ -231,12 +226,21 @@ class GeocodingError extends Error {
 }
 
 function findStopsNearby(lat, lng, radiusKm) {
-  const { gtfsStops } = loadData();
+  const cellSize = DATA.transitCellSize;
+  const latIdx = Math.floor(lat / cellSize);
+  const lngIdx = Math.floor(lng / cellSize);
   const out = [];
-  for (const stop of gtfsStops) {
-    const d = haversineKm({ lat, lng }, { lat: stop.lat, lng: stop.lng });
-    if (d <= radiusKm) {
-      out.push({ ...stop, distanceKm: d });
+  for (let dLat = -1; dLat <= 1; dLat += 1) {
+    for (let dLng = -1; dLng <= 1; dLng += 1) {
+      const key = `${latIdx + dLat}_${lngIdx + dLng}`;
+      const bucket = DATA.transitCells[key];
+      if (!bucket) continue;
+      for (const stop of bucket) {
+        const d = haversineKm({ lat, lng }, { lat: stop.lat, lng: stop.lng });
+        if (d <= radiusKm) {
+          out.push({ ...stop, distanceKm: d });
+        }
+      }
     }
   }
   out.sort((a, b) => a.distanceKm - b.distanceKm);
@@ -257,23 +261,20 @@ function findNearestCentroid(lat, lng, centroids) {
 }
 
 function findSapsForPoint(lat, lng) {
-  const { smallAreaCentroids, sapsByGuid } = loadData();
-  const nearest = findNearestCentroid(lat, lng, smallAreaCentroids);
+  const nearest = findNearestCentroid(lat, lng, DATA.smallAreaCentroids);
   if (!nearest) return null;
-  return sapsByGuid.get(nearest.id) ?? null;
+  return DATA.sapsByGuid.get(nearest.id) ?? null;
 }
 
 function findPobalForPoint(lat, lng) {
-  const { edCentroids, pobalByEdId } = loadData();
-  const nearest = findNearestCentroid(lat, lng, edCentroids);
+  const nearest = findNearestCentroid(lat, lng, DATA.edCentroids);
   if (!nearest) return null;
-  return pobalByEdId.get(nearest.id) ?? null;
+  return DATA.pobalByEdId.get(nearest.id) ?? null;
 }
 
 function findNearestEpaStation(lat, lng) {
-  const { epaStations } = loadData();
   let best = null;
-  for (const station of epaStations) {
+  for (const station of DATA.epaStations) {
     const d = haversineKm({ lat, lng }, { lat: station.lat, lng: station.lng });
     if (!best || d < best.distanceKm) {
       best = { ...station, distanceKm: d };
@@ -283,7 +284,8 @@ function findNearestEpaStation(lat, lng) {
 }
 
 async function fetchWalkability(lat, lng, routingKey) {
-  const cached = walkabilityCache.get(routingKey);
+  const cacheKey = routingKey || `${lat.toFixed(3)},${lng.toFixed(3)}`;
+  const cached = walkabilityCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return { pois: cached.pois, error: null, fromCache: true };
   }
@@ -309,7 +311,7 @@ async function fetchWalkability(lat, lng, routingKey) {
           return { id: el.id, lat: poiLat, lon: poiLon, tags: el.tags ?? {} };
         })
         .filter((x) => x !== null);
-      walkabilityCache.set(routingKey, {
+      walkabilityCache.set(cacheKey, {
         expiresAt: Date.now() + CACHE_TTL_MS,
         pois,
       });
@@ -391,10 +393,7 @@ function scoreWalkability(pois, error) {
   return { score, fallback: false, detail };
 }
 
-function scoreTransport(stops, dataAvailable = true) {
-  if (!dataAvailable) {
-    return { score: 30, fallback: true, detail: "Transport data unavailable" };
-  }
+function scoreTransport(stops) {
   const routes = new Set();
   let hasRail = false;
   for (const stop of stops) {
@@ -541,7 +540,7 @@ async function computeGreenScore(address) {
   const walkability = scoreWalkability(walkResult.pois, walkResult.error);
 
   const transport = resolveFactor(
-    () => scoreTransport(findStopsNearby(lat, lng, 1.0), true),
+    () => scoreTransport(findStopsNearby(lat, lng, 1.0)),
     { score: 30, fallback: true, detail: "Transport data unavailable" },
   );
 

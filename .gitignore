@@ -24,3 +24,6 @@ data/small-areas.geojson
 data/electoral-divisions.geojson
 data/tmp/
 !data/eircode-routing-keys.tsv
+
+# Local Netlify folder
+.netlify
