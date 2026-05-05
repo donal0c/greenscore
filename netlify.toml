@@ -1,0 +1,17 @@
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+  included_files = [
+    "data/gtfs-stops.json",
+    "data/saps-housing.json",
+    "data/pobal-deprivation.json",
+    "data/epa-stations.json",
+    "data/small-area-centroids.json",
+    "data/ed-centroids.json",
+    "data/eircode-routing-keys.tsv"
+  ]
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/:splat"
+  status = 200

@@ -1,0 +1,642 @@
+// GreenScore scoring endpoint as a Netlify Function.
+//
+// Reads pre-built static JSON fixtures from the repo-bundled data/ directory
+// (declared via `included_files` in netlify.toml) and computes a score for an
+// Irish address or Eircode. Large polygon GeoJSONs are replaced with small
+// pre-computed centroid files (built via scripts/build-centroids.mjs) so the
+// function bundle stays under Netlify's size limits.
+
+import fs from "node:fs";
+import path from "node:path";
+
+import proj4 from "proj4";
+
+const WEIGHTS = {
+  walkability: 0.2,
+  transport: 0.2,
+  housing: 0.2,
+  flood: 0.15,
+  air: 0.1,
+  deprivation: 0.15,
+};
+
+const EIRCODE_PATTERN = /^[A-Z0-9]{3}\s?[A-Z0-9]{4}$/;
+const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
+const USER_AGENT = "GreenScore/3.0 (greenscore.ie)";
+const CFRAM_URL = "https://gis.epa.ie/geoserver/EPA/wfs";
+const OVERPASS_ENDPOINTS = [
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
+];
+
+const IRISH_GRID_PROJECTION =
+  "+proj=tmerc +lat_0=53.5 +lon_0=-8 +k=1.000035 +x_0=200000 +y_0=250000 +ellps=mod_airy +towgs84=482.5,-130.6,564.6,-1.042,-0.214,-0.631,8.15 +units=m +no_defs";
+proj4.defs("IRISH_GRID", IRISH_GRID_PROJECTION);
+
+const DATA_ROOT = resolveDataRoot();
+
+let cache = null;
+const walkabilityCache = new Map();
+const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function resolveDataRoot() {
+  const candidates = [
+    path.resolve(process.cwd(), "data"),
+    path.resolve(process.cwd(), "../data"),
+    path.resolve("/var/task/data"),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return candidates[0];
+}
+
+function loadData() {
+  if (cache) {
+    return cache;
+  }
+
+  const read = (file) =>
+    JSON.parse(fs.readFileSync(path.join(DATA_ROOT, file), "utf8"));
+
+  const gtfsStops = read("gtfs-stops.json");
+  const sapsHousing = read("saps-housing.json");
+  const pobalDeprivation = read("pobal-deprivation.json");
+  const epaStations = read("epa-stations.json");
+  const smallAreaCentroids = read("small-area-centroids.json");
+  const edCentroids = read("ed-centroids.json");
+  const routingKeys = parseRoutingKeys(
+    fs.readFileSync(path.join(DATA_ROOT, "eircode-routing-keys.tsv"), "utf8"),
+  );
+
+  const sapsByGuid = new Map(sapsHousing.map((row) => [row.smallAreaId, row]));
+  const pobalByEdId = new Map(pobalDeprivation.map((row) => [row.edId, row]));
+
+  cache = {
+    gtfsStops,
+    epaStations,
+    smallAreaCentroids,
+    edCentroids,
+    routingKeys,
+    sapsByGuid,
+    pobalByEdId,
+  };
+  return cache;
+}
+
+function parseRoutingKeys(tsv) {
+  const map = new Map();
+  for (const line of tsv.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const fields = trimmed.split("\t");
+    if (fields[0]?.toLowerCase() === "key" || fields[1]?.toLowerCase() === "key") {
+      continue;
+    }
+    let record = null;
+    if (fields[0] === "IE" && /^[A-Z0-9]{3}$/.test(fields[1] ?? "")) {
+      const latLng = extractLatLng(fields.slice(2));
+      if (!latLng) continue;
+      record = {
+        key: fields[1],
+        town: fields[2] ?? "",
+        county: fields[3] ?? "",
+        lat: latLng.lat,
+        lng: latLng.lng,
+      };
+    } else if (/^[A-Z0-9]{3}$/.test(fields[0] ?? "") && fields.length >= 5) {
+      record = {
+        key: fields[0],
+        town: fields[1] ?? "",
+        county: fields[2] ?? "",
+        lat: Number(fields[3]),
+        lng: Number(fields[4]),
+      };
+    }
+    if (record) {
+      map.set(record.key.toUpperCase(), record);
+    }
+  }
+  return map;
+}
+
+function extractLatLng(fields) {
+  for (let i = 0; i < fields.length - 1; i += 1) {
+    const lat = Number(fields[i]?.trim());
+    const lng = Number(fields[i + 1]?.trim());
+    if (
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      Math.abs(lat) <= 90 &&
+      Math.abs(lng) <= 180
+    ) {
+      return { lat, lng };
+    }
+  }
+  return null;
+}
+
+function toIrishGrid(lat, lng) {
+  const [easting, northing] = proj4("WGS84", "IRISH_GRID", [lng, lat]);
+  return { easting, northing };
+}
+
+function haversineKm(a, b) {
+  const R = 6371;
+  const toRad = (v) => (v * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+}
+
+function extractRoutingKey(input) {
+  const compact = input.trim().toUpperCase().replace(/\s+/g, "");
+  return EIRCODE_PATTERN.test(compact) ? compact.slice(0, 3) : "";
+}
+
+async function geocodeAddress(input) {
+  const normalized = input.trim();
+  if (!normalized) {
+    throw new GeocodingError();
+  }
+
+  const routingKey = extractRoutingKey(normalized);
+  const direct = await searchNominatim(normalized);
+  if (direct) {
+    return {
+      coordinates: direct.coordinates,
+      routingKey,
+      resolvedAddress: direct.resolvedAddress,
+      source: "nominatim",
+    };
+  }
+
+  if (routingKey) {
+    const { routingKeys } = loadData();
+    const record = routingKeys.get(routingKey.toUpperCase());
+    if (!record) {
+      throw new GeocodingError();
+    }
+    return {
+      coordinates: { lat: record.lat, lng: record.lng },
+      routingKey,
+      resolvedAddress: record.town,
+      source: "routing-key-fallback",
+    };
+  }
+
+  throw new GeocodingError();
+}
+
+async function searchNominatim(query) {
+  const params = new URLSearchParams({
+    q: query,
+    countrycodes: "ie",
+    format: "json",
+    limit: "1",
+    addressdetails: "0",
+  });
+  try {
+    const response = await fetch(`${NOMINATIM_URL}?${params.toString()}`, {
+      headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) {
+      throw new GeocodingError();
+    }
+    const payload = await response.json();
+    const match = payload[0];
+    if (!match) return null;
+    return {
+      coordinates: { lat: Number(match.lat), lng: Number(match.lon) },
+      resolvedAddress: match.display_name ?? query,
+    };
+  } catch (err) {
+    if (err instanceof GeocodingError) throw err;
+    return null;
+  }
+}
+
+class GeocodingError extends Error {
+  constructor(message = "Address could not be geocoded") {
+    super(message);
+    this.name = "GeocodingError";
+  }
+}
+
+function findStopsNearby(lat, lng, radiusKm) {
+  const { gtfsStops } = loadData();
+  const out = [];
+  for (const stop of gtfsStops) {
+    const d = haversineKm({ lat, lng }, { lat: stop.lat, lng: stop.lng });
+    if (d <= radiusKm) {
+      out.push({ ...stop, distanceKm: d });
+    }
+  }
+  out.sort((a, b) => a.distanceKm - b.distanceKm);
+  return out;
+}
+
+function findNearestCentroid(lat, lng, centroids) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const c of centroids) {
+    const d = haversineKm({ lat, lng }, { lat: c.lat, lng: c.lng });
+    if (d < bestDist) {
+      bestDist = d;
+      best = c;
+    }
+  }
+  return best ? { ...best, distanceKm: bestDist } : null;
+}
+
+function findSapsForPoint(lat, lng) {
+  const { smallAreaCentroids, sapsByGuid } = loadData();
+  const nearest = findNearestCentroid(lat, lng, smallAreaCentroids);
+  if (!nearest) return null;
+  return sapsByGuid.get(nearest.id) ?? null;
+}
+
+function findPobalForPoint(lat, lng) {
+  const { edCentroids, pobalByEdId } = loadData();
+  const nearest = findNearestCentroid(lat, lng, edCentroids);
+  if (!nearest) return null;
+  return pobalByEdId.get(nearest.id) ?? null;
+}
+
+function findNearestEpaStation(lat, lng) {
+  const { epaStations } = loadData();
+  let best = null;
+  for (const station of epaStations) {
+    const d = haversineKm({ lat, lng }, { lat: station.lat, lng: station.lng });
+    if (!best || d < best.distanceKm) {
+      best = { ...station, distanceKm: d };
+    }
+  }
+  return best;
+}
+
+async function fetchWalkability(lat, lng, routingKey) {
+  const cached = walkabilityCache.get(routingKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return { pois: cached.pois, error: null, fromCache: true };
+  }
+
+  const body = new URLSearchParams({ data: buildOverpassQuery(lat, lng) });
+
+  for (const endpoint of OVERPASS_ENDPOINTS) {
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) continue;
+      const payload = await response.json();
+      if (!Array.isArray(payload.elements)) continue;
+      const pois = payload.elements
+        .map((el) => {
+          const poiLat = el.lat ?? el.center?.lat;
+          const poiLon = el.lon ?? el.center?.lon;
+          if (poiLat == null || poiLon == null) return null;
+          return { id: el.id, lat: poiLat, lon: poiLon, tags: el.tags ?? {} };
+        })
+        .filter((x) => x !== null);
+      walkabilityCache.set(routingKey, {
+        expiresAt: Date.now() + CACHE_TTL_MS,
+        pois,
+      });
+      return { pois, error: null, fromCache: false };
+    } catch {
+      continue;
+    }
+  }
+  return { pois: [], error: "all overpass endpoints failed", fromCache: false };
+}
+
+function buildOverpassQuery(lat, lng) {
+  return `[out:json][timeout:25];
+(
+  node["shop"="supermarket"](around:1000,${lat},${lng});
+  way["shop"="supermarket"](around:1000,${lat},${lng});
+  node["amenity"="pharmacy"](around:1000,${lat},${lng});
+  node["amenity"="doctors"](around:1000,${lat},${lng});
+  node["amenity"="school"](around:1000,${lat},${lng});
+  node["leisure"="park"](around:1000,${lat},${lng});
+  way["leisure"="park"](around:1000,${lat},${lng});
+  relation["leisure"="park"](around:1000,${lat},${lng});
+  node["amenity"="cafe"](around:1000,${lat},${lng});
+  node["amenity"="restaurant"](around:1000,${lat},${lng});
+);
+out center;`;
+}
+
+async function fetchFloodZones(easting, northing) {
+  try {
+    const [fluvialCount, coastalCount] = await Promise.all([
+      queryCframLayer("EPA:CFRAM_FluvialFloodZone_A", easting, northing),
+      queryCframLayer("EPA:CFRAM_CoastalFloodZone_A", easting, northing),
+    ]);
+    return { fluvialCount, coastalCount };
+  } catch {
+    return { fluvialCount: -1, coastalCount: -1 };
+  }
+}
+
+async function queryCframLayer(layer, easting, northing) {
+  const params = new URLSearchParams({
+    SERVICE: "WFS",
+    VERSION: "2.0.0",
+    REQUEST: "GetFeature",
+    TYPENAMES: layer,
+    BBOX: `${easting - 500},${northing - 500},${easting + 500},${northing + 500},urn:ogc:def:crs:EPSG::29902`,
+    OUTPUTFORMAT: "application/json",
+  });
+  const response = await fetch(`${CFRAM_URL}?${params.toString()}`, {
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error("CFRAM query failed");
+  const payload = await response.json();
+  return Array.isArray(payload.features) ? payload.features.length : 0;
+}
+
+function scoreWalkability(pois, error) {
+  if (error) {
+    return { score: 50, fallback: true, detail: "Walkability data unavailable" };
+  }
+  const categories = new Set();
+  for (const poi of pois) {
+    if (poi.tags.shop === "supermarket") categories.add("supermarket");
+    if (poi.tags.amenity === "pharmacy") categories.add("pharmacy");
+    if (poi.tags.amenity === "doctors") categories.add("doctors");
+    if (poi.tags.amenity === "school") categories.add("school");
+    if (poi.tags.leisure === "park") categories.add("park");
+    if (poi.tags.amenity === "cafe") categories.add("cafe");
+    if (poi.tags.amenity === "restaurant") categories.add("restaurant");
+  }
+  const table = [0, 10, 25, 40, 55, 70, 85, 100];
+  const count = categories.size;
+  const score = table[count] ?? 0;
+  const detail =
+    count === 0
+      ? "No amenities found within 1km"
+      : `${count} of 7 amenity categories found within 1km`;
+  return { score, fallback: false, detail };
+}
+
+function scoreTransport(stops, dataAvailable = true) {
+  if (!dataAvailable) {
+    return { score: 30, fallback: true, detail: "Transport data unavailable" };
+  }
+  const routes = new Set();
+  let hasRail = false;
+  for (const stop of stops) {
+    for (const id of stop.routeIds) routes.add(id);
+    if (stop.routeTypes.some((t) => t === 0 || t === 1 || t === 2)) hasRail = true;
+  }
+  let base = 0;
+  if (routes.size >= 10) base = 100;
+  else if (routes.size >= 5) base = 70;
+  else if (routes.size >= 2) base = 40;
+  else if (routes.size === 1) base = 20;
+  const score = Math.min(100, base + (hasRail ? 20 : 0));
+  const detail =
+    routes.size === 0
+      ? "No public transport routes within 1km"
+      : `${routes.size} routes within 1km${hasRail ? " including rail/tram" : ""}`;
+  return { score, fallback: false, detail };
+}
+
+function scoreHousing(saps) {
+  if (!saps) {
+    return { score: 50, fallback: true, detail: "Housing data unavailable" };
+  }
+  if (saps.total === 0) {
+    return { score: 50, fallback: true, detail: "Total dwellings is zero" };
+  }
+  const post2001 = saps.y2001to2010 + saps.y2011to2015 + saps.y2016plus;
+  const pre1960 = saps.pre1919 + saps.y1919to1945 + saps.y1946to1960;
+  const pctPost = post2001 / saps.total;
+  const pctPre = pre1960 / saps.total;
+  const raw = pctPost * 240 - pctPre * 90;
+  const score = Math.round(Math.max(0, Math.min(100, raw)));
+  return {
+    score,
+    fallback: false,
+    detail: `${Math.round(pctPost * 100)}% built since 2001, ${Math.round(
+      pctPre * 100,
+    )}% built before 1960`,
+  };
+}
+
+function scoreFlood(counts) {
+  if (counts.fluvialCount === -1 || counts.coastalCount === -1) {
+    return { score: 70, fallback: true, detail: "Flood data unavailable" };
+  }
+  const hasFluvial = counts.fluvialCount > 0;
+  const hasCoastal = counts.coastalCount > 0;
+  if (!hasFluvial && !hasCoastal) {
+    return {
+      score: 100,
+      fallback: false,
+      detail: "Not in a CFRAM-modelled flood zone",
+    };
+  }
+  if (hasFluvial && hasCoastal) {
+    return {
+      score: 20,
+      fallback: false,
+      detail: `${counts.fluvialCount} fluvial + ${counts.coastalCount} coastal flood zones within 500m`,
+    };
+  }
+  if (hasFluvial) {
+    return {
+      score: 40,
+      fallback: false,
+      detail: `${counts.fluvialCount} fluvial flood zones within 500m`,
+    };
+  }
+  return {
+    score: 60,
+    fallback: false,
+    detail: `${counts.coastalCount} coastal flood zones within 500m`,
+  };
+}
+
+function scoreAir(station) {
+  if (!station) {
+    return { score: 75, fallback: true, detail: "Air quality data unavailable" };
+  }
+  let score = 90;
+  if (station.distanceKm < 5) {
+    if (station.stationType === "Urban") score = 55;
+    else if (station.stationType === "Suburban") score = 75;
+    else score = 90;
+  } else if (station.distanceKm < 15) {
+    score = 80;
+  }
+  return {
+    score,
+    fallback: false,
+    detail: `${station.stationType} monitoring station ${station.distanceKm.toFixed(1)}km away`,
+  };
+}
+
+function scoreDeprivation(pobal) {
+  if (!pobal) {
+    return { score: 50, fallback: true, detail: "Deprivation data unavailable" };
+  }
+  const score = Math.round(
+    Math.max(0, Math.min(100, ((pobal.deprivationScore + 50) / 90) * 100)),
+  );
+  return {
+    score,
+    fallback: false,
+    detail: `${pobal.label} (${pobal.deprivationScore})`,
+  };
+}
+
+function assignGrade(score) {
+  if (score >= 90) return "A+";
+  if (score >= 80) return "A";
+  if (score >= 70) return "B";
+  if (score >= 60) return "C";
+  if (score >= 50) return "D";
+  return "F";
+}
+
+function toLabel(key) {
+  return key.charAt(0).toUpperCase() + key.slice(1);
+}
+
+function resolveFactor(producer, fallback) {
+  try {
+    return producer();
+  } catch {
+    return fallback;
+  }
+}
+
+async function computeGreenScore(address) {
+  const geocoded = await geocodeAddress(address);
+  const { lat, lng } = geocoded.coordinates;
+  const { easting, northing } = toIrishGrid(lat, lng);
+
+  const walkabilityPromise = fetchWalkability(lat, lng, geocoded.routingKey).catch(
+    () => ({ pois: [], error: "all overpass endpoints failed", fromCache: false }),
+  );
+  const floodPromise = fetchFloodZones(easting, northing).catch(() => ({
+    fluvialCount: -1,
+    coastalCount: -1,
+  }));
+
+  const walkResult = await walkabilityPromise;
+  const walkability = scoreWalkability(walkResult.pois, walkResult.error);
+
+  const transport = resolveFactor(
+    () => scoreTransport(findStopsNearby(lat, lng, 1.0), true),
+    { score: 30, fallback: true, detail: "Transport data unavailable" },
+  );
+
+  const housing = resolveFactor(
+    () => scoreHousing(findSapsForPoint(lat, lng)),
+    { score: 50, fallback: true, detail: "Housing data unavailable" },
+  );
+
+  const flood = scoreFlood(await floodPromise);
+
+  const air = resolveFactor(
+    () => scoreAir(findNearestEpaStation(lat, lng)),
+    { score: 75, fallback: true, detail: "Air quality data unavailable" },
+  );
+
+  const deprivation = resolveFactor(
+    () => scoreDeprivation(findPobalForPoint(lat, lng)),
+    { score: 50, fallback: true, detail: "Deprivation data unavailable" },
+  );
+
+  const factors = { walkability, transport, housing, flood, air, deprivation };
+  const total = Math.round(
+    factors.walkability.score * WEIGHTS.walkability +
+      factors.transport.score * WEIGHTS.transport +
+      factors.housing.score * WEIGHTS.housing +
+      factors.flood.score * WEIGHTS.flood +
+      factors.air.score * WEIGHTS.air +
+      factors.deprivation.score * WEIGHTS.deprivation,
+  );
+
+  const degradationReasons = Object.entries(factors)
+    .filter(([, f]) => f.fallback)
+    .map(([k]) => `${toLabel(k)} data unavailable`);
+
+  return {
+    address,
+    resolvedAddress: geocoded.resolvedAddress,
+    geocodingSource: geocoded.source,
+    coordinates: geocoded.coordinates,
+    routingKey: geocoded.routingKey,
+    total,
+    grade: assignGrade(total),
+    degraded: degradationReasons.length > 0,
+    degradationReasons,
+    factors,
+    computedAt: new Date().toISOString(),
+  };
+}
+
+function extractAddressFromRequest(rawUrl) {
+  const url = new URL(rawUrl, "http://localhost");
+  const query =
+    url.searchParams.get("eircode") ||
+    url.searchParams.get("address") ||
+    url.searchParams.get("q");
+  if (query) return query;
+
+  const segments = url.pathname.split("/").filter(Boolean);
+  const scoreIdx = segments.indexOf("score");
+  if (scoreIdx >= 0 && scoreIdx < segments.length - 1) {
+    return decodeURIComponent(segments.slice(scoreIdx + 1).join("/"));
+  }
+  return "";
+}
+
+const JSON_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Cache-Control": "no-cache",
+  "Content-Type": "application/json",
+};
+
+export default async (request) => {
+  const address = extractAddressFromRequest(request.url).trim();
+
+  if (!address) {
+    return new Response(
+      JSON.stringify({ error: "Address could not be geocoded", address: "" }),
+      { status: 400, headers: JSON_HEADERS },
+    );
+  }
+
+  try {
+    const result = await computeGreenScore(address);
+    return new Response(JSON.stringify(result), { status: 200, headers: JSON_HEADERS });
+  } catch (error) {
+    if (error instanceof GeocodingError) {
+      return new Response(
+        JSON.stringify({ error: "Address could not be geocoded", address }),
+        { status: 400, headers: JSON_HEADERS },
+      );
+    }
+    console.error("GreenScore internal error:", error);
+    return new Response(JSON.stringify({ error: "Internal error" }), {
+      status: 500,
+      headers: JSON_HEADERS,
+    });
+  }
+};

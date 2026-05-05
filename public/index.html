@@ -1352,7 +1352,7 @@
         errorPanel.style.display = "none";
 
         try {
-          const response = await fetch(`/api/score/${encodeURIComponent(address)}`);
+          const response = await fetch(`/api/score?eircode=${encodeURIComponent(address)}`);
           const payload = await response.json();
 
           if (!response.ok) {
