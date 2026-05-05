@@ -42,8 +42,10 @@ const DATA = loadData();
 
 function resolveDataRoot() {
   const candidates = [
+    path.resolve(process.cwd(), "netlify/data"),
     path.resolve(process.cwd(), "data"),
     path.resolve(process.cwd(), "../data"),
+    path.resolve("/var/task/netlify/data"),
     path.resolve("/var/task/data"),
   ];
   for (const candidate of candidates) {

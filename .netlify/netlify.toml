@@ -1,12 +1,14 @@
 functionsDirectory = "/Users/donalocallaghan/workspace/vibes/projects/greenscore/netlify/functions"
-functionsDirectoryOrigin = "config"
+functionsDirectoryOrigin = "config-v1"
 redirectsOrigin = "config"
 plugins = []
 headers = []
 
 [build]
-publish = "/Users/donalocallaghan/workspace/vibes/projects/greenscore"
-publishOrigin = "default"
+publish = "/Users/donalocallaghan/workspace/vibes/projects/greenscore/public"
+publishOrigin = "config"
+commandOrigin = "config"
+command = "node scripts/build-transit-lookup.mjs"
 functions = "/Users/donalocallaghan/workspace/vibes/projects/greenscore/netlify/functions"
 
 [build.environment]
@@ -26,7 +28,7 @@ functions = "/Users/donalocallaghan/workspace/vibes/projects/greenscore/netlify/
 [functions]
 
 [functions."*"]
-included_files = ["data/transit-index.json", "data/small-area-centroids.json", "data/ed-centroids.json", "data/epa-stations.json", "data/eircode-routing-keys.tsv"]
+included_files = ["!data/**", "data/transit-lookup.json", "data/small-area-centroids.json", "data/ed-centroids.json", "data/epa-stations.json", "data/saps-housing.json", "data/pobal-deprivation.json", "data/eircode-routing-keys.tsv"]
 node_bundler = "esbuild"
 
 [[redirects]]
