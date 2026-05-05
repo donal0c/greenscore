@@ -1,0 +1,42 @@
+functionsDirectory = "/Users/donalocallaghan/workspace/vibes/projects/greenscore/netlify/functions"
+functionsDirectoryOrigin = "config"
+redirectsOrigin = "config"
+plugins = []
+headers = []
+
+[build]
+publish = "/Users/donalocallaghan/workspace/vibes/projects/greenscore"
+publishOrigin = "default"
+functions = "/Users/donalocallaghan/workspace/vibes/projects/greenscore/netlify/functions"
+
+[build.environment]
+
+[build.processing]
+
+[build.processing.css]
+
+[build.processing.html]
+
+[build.processing.images]
+
+[build.processing.js]
+
+[build.services]
+
+[functions]
+
+[functions."*"]
+included_files = ["data/gtfs-stops.json", "data/saps-housing.json", "data/pobal-deprivation.json", "data/epa-stations.json", "data/small-area-centroids.json", "data/ed-centroids.json", "data/eircode-routing-keys.tsv"]
+node_bundler = "esbuild"
+
+[[redirects]]
+from = "/api/*"
+to = "/.netlify/functions/:splat"
+status = 200.0
+force = false
+
+[redirects.query]
+
+[redirects.conditions]
+
+[redirects.headers]
