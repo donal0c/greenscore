@@ -1,7 +1,10 @@
-netlify/functions
+node_modules
 src
 scripts
 tests
 dist
 coverage
+netlify/functions
 *.log
+pnpm-lock.yaml
+package-lock.json

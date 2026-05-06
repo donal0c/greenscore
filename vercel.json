@@ -1,5 +1,4 @@
 {
-  "name": "greenscore",
   "functions": {
     "api/score.js": {
       "includeFiles": "netlify/data/**",
@@ -8,5 +7,6 @@
   },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" }
-  ]
+  ],
+  "outputDirectory": "public"
 }
