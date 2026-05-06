@@ -64,26 +64,7 @@ const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 // Module-scope data cache — loaded once per cold start.
 let DATA = null;
 
-async function ensureData(baseUrl) {
-  if (DATA) return DATA;
-  try {
-    const [transit, centroids, edCentroids, epa, pobal, saps, eircodeTsv] = await Promise.all([
-      fetch(baseUrl + "/data/transit-lookup.json").then(r => r.json()),
-      fetch(baseUrl + "/data/small-area-centroids.json").then(r => r.json()),
-      fetch(baseUrl + "/data/ed-centroids.json").then(r => r.json()),
-      fetch(baseUrl + "/data/epa-stations.json").then(r => r.json()),
-      fetch(baseUrl + "/data/pobal-deprivation.json").then(r => r.json()),
-      fetch(baseUrl + "/data/saps-housing.json").then(r => r.json()),
-      fetch(baseUrl + "/data/eircode-routing-keys.tsv").then(r => r.text()),
-    ]);
-    DATA = { transit, centroids, edCentroids, epa, pobal, saps, eircodeTsv };
-    console.log("Data loaded from static assets");
-    return DATA;
-  } catch(e) {
-    console.error("Failed to load data:", e.message);
-    return null;
-  }
-}
+
 
 function resolveDataRoot() {
   const candidates = [
@@ -657,7 +638,7 @@ function applyCors(res) {
   res.setHeader("Cache-Control", "no-cache");
 }
 
-export default async function handler(req, res) {
+export default function handler(req, res) {
   applyCors(res);
 
   if (req.method === "OPTIONS") {
