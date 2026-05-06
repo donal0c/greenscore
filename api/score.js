@@ -6,8 +6,6 @@
 // data — walkability (Overpass) and flood zones (OPW CFRAM) — is fetched on
 // demand with graceful fallback when the upstream API is unavailable.
 
-import fs from "node:fs";
-import path from "node:path";
 
 
 const WEIGHTS = {
@@ -58,58 +56,44 @@ function wgs84ToIrishGrid(lng, lat) {
 }
 
 
-let _DATA_ROOT = null;
-function getDataRoot() {
-  if (_DATA_ROOT) return _DATA_ROOT;
-  const candidates = [
-    path.join(__dirname, "data"),
-    path.resolve(process.cwd(), "api/data"),
-    path.resolve(process.cwd(), "netlify/data"),
-    path.resolve(process.cwd(), "data"),
-    path.resolve("/var/task/api/data"),
-    path.resolve("/var/task/netlify/data"),
-  ];
-  for (const c of candidates) {
-    if (fs.existsSync(c)) { _DATA_ROOT = c; return c; }
-  }
-  throw new Error("Data directory not found. Searched: " + candidates.join(", "));
-}
-
 const walkabilityCache = new Map();
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-// Module-scope data cache — loaded once per cold start.
-let DATA = null;
+// Module-scope data promise cache — loaded once per cold start.
+let dataPromise = null;
 
-
-
-
-function readJson(file) {
-  return JSON.parse(fs.readFileSync(path.join(getDataRoot(), file), "utf8"));
+async function fetchData(baseUrl) {
+  try {
+    const [transit, centroids, edCentroids, epa, pobal, saps, tsvText] = await Promise.all([
+      fetch(`${baseUrl}/data/transit-lookup.json`).then(r => r.json()),
+      fetch(`${baseUrl}/data/small-area-centroids.json`).then(r => r.json()),
+      fetch(`${baseUrl}/data/ed-centroids.json`).then(r => r.json()),
+      fetch(`${baseUrl}/data/epa-stations.json`).then(r => r.json()),
+      fetch(`${baseUrl}/data/pobal-deprivation.json`).then(r => r.json()),
+      fetch(`${baseUrl}/data/saps-housing.json`).then(r => r.json()),
+      fetch(`${baseUrl}/data/eircode-routing-keys.tsv`).then(r => r.text()),
+    ]);
+    return {
+      transitCells: transit.cells,
+      transitCellSize: transit.cellSize,
+      epaStations: epa,
+      smallAreaCentroids: centroids,
+      edCentroids,
+      routingKeys: parseRoutingKeys(tsvText),
+      sapsByGuid: new Map(saps.map(row => [row.smallAreaId, row])),
+      pobalByEdId: new Map(pobal.map(row => [row.edId, row])),
+    };
+  } catch (e) {
+    console.error("fetchData failed:", e.message);
+    return null;
+  }
 }
 
-function loadData() {
-  const transitLookup = readJson("transit-lookup.json");
-  const epaStations = readJson("epa-stations.json");
-  const smallAreaCentroids = readJson("small-area-centroids.json");
-  const edCentroids = readJson("ed-centroids.json");
-  const sapsHousing = readJson("saps-housing.json");
-  const pobalDeprivation = readJson("pobal-deprivation.json");
-  const routingKeys = parseRoutingKeys(
-    fs.readFileSync(path.join(getDataRoot(), "eircode-routing-keys.tsv"), "utf8"),
-  );
 
-  return {
-    transitCells: transitLookup.cells,
-    transitCellSize: transitLookup.cellSize,
-    epaStations,
-    smallAreaCentroids,
-    edCentroids,
-    routingKeys,
-    sapsByGuid: new Map(sapsHousing.map((row) => [row.smallAreaId, row])),
-    pobalByEdId: new Map(pobalDeprivation.map((row) => [row.edId, row])),
-  };
-}
+
+
+
+
 
 function parseRoutingKeys(tsv) {
   const map = new Map();
@@ -189,7 +173,7 @@ function extractRoutingKey(input) {
   return EIRCODE_PATTERN.test(compact) ? compact.slice(0, 3) : "";
 }
 
-async function geocodeAddress(input) {
+async function geocodeAddress(input, DATA) {
   const normalized = input.trim();
   if (!normalized) {
     throw new GeocodingError();
@@ -255,7 +239,7 @@ class GeocodingError extends Error {
   }
 }
 
-function findStopsNearby(lat, lng, radiusKm) {
+function findStopsNearby(lat, lng, radiusKm, DATA) {
   const cellSize = DATA.transitCellSize;
   const latIdx = Math.floor(lat / cellSize);
   const lngIdx = Math.floor(lng / cellSize);
@@ -290,19 +274,19 @@ function findNearestCentroid(lat, lng, centroids) {
   return best ? { ...best, distanceKm: bestDist } : null;
 }
 
-function findSapsForPoint(lat, lng) {
+function findSapsForPoint(lat, lng, DATA) {
   const nearest = findNearestCentroid(lat, lng, DATA.smallAreaCentroids);
   if (!nearest) return null;
   return DATA.sapsByGuid.get(nearest.id) ?? null;
 }
 
-function findPobalForPoint(lat, lng) {
+function findPobalForPoint(lat, lng, DATA) {
   const nearest = findNearestCentroid(lat, lng, DATA.edCentroids);
   if (!nearest) return null;
   return DATA.pobalByEdId.get(nearest.id) ?? null;
 }
 
-function findNearestEpaStation(lat, lng) {
+function findNearestEpaStation(lat, lng, DATA) {
   let best = null;
   for (const station of DATA.epaStations) {
     const d = haversineKm({ lat, lng }, { lat: station.lat, lng: station.lng });
@@ -553,8 +537,8 @@ function resolveFactor(producer, fallback) {
   }
 }
 
-async function computeGreenScore(address) {
-  const geocoded = await geocodeAddress(address);
+async function computeGreenScore(address, DATA) {
+  const geocoded = await geocodeAddress(address, DATA);
   const { lat, lng } = geocoded.coordinates;
   const { easting, northing } = toIrishGrid(lat, lng);
 
@@ -570,24 +554,24 @@ async function computeGreenScore(address) {
   const walkability = scoreWalkability(walkResult.pois, walkResult.error);
 
   const transport = resolveFactor(
-    () => scoreTransport(findStopsNearby(lat, lng, 1.0)),
+    () => scoreTransport(findStopsNearby(lat, lng, 1.0, DATA)),
     { score: 30, fallback: true, detail: "Transport data unavailable" },
   );
 
   const housing = resolveFactor(
-    () => scoreHousing(findSapsForPoint(lat, lng)),
+    () => scoreHousing(findSapsForPoint(lat, lng, DATA)),
     { score: 50, fallback: true, detail: "Housing data unavailable" },
   );
 
   const flood = scoreFlood(await floodPromise);
 
   const air = resolveFactor(
-    () => scoreAir(findNearestEpaStation(lat, lng)),
+    () => scoreAir(findNearestEpaStation(lat, lng, DATA)),
     { score: 75, fallback: true, detail: "Air quality data unavailable" },
   );
 
   const deprivation = resolveFactor(
-    () => scoreDeprivation(findPobalForPoint(lat, lng)),
+    () => scoreDeprivation(findPobalForPoint(lat, lng, DATA)),
     { score: 50, fallback: true, detail: "Deprivation data unavailable" },
   );
 
@@ -639,7 +623,7 @@ function applyCors(res) {
   res.setHeader("Cache-Control", "no-cache");
 }
 
-export default function handler(req, res) {
+export default async function handler(req, res) {
   applyCors(res);
 
   if (req.method === "OPTIONS") {
@@ -654,8 +638,16 @@ export default function handler(req, res) {
     return;
   }
 
+  const baseUrl = `https://${req.headers.host}`;
+  if (!dataPromise) dataPromise = fetchData(baseUrl);
+  const DATA = await dataPromise;
+  if (!DATA) {
+    res.status(500).json({ error: "Data unavailable — failed to load static assets" });
+    return;
+  }
+
   try {
-    const result = await computeGreenScore(address);
+    const result = await computeGreenScore(address, DATA);
     res.status(200).json(result);
   } catch (error) {
     if (error instanceof GeocodingError) {
