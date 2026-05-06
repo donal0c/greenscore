@@ -3,6 +3,7 @@
   "version": "3.0.0",
   "type": "module",
   "scripts": {
+    "build": "echo 'Static site — no build needed'",
     "build:gtfs": "npx tsx scripts/build-gtfs.ts",
     "build:saps": "npx tsx scripts/build-saps.ts",
     "build:pobal": "npx tsx scripts/build-pobal.ts",
