@@ -1,0 +1,12 @@
+{
+  "name": "greenscore",
+  "functions": {
+    "api/score.js": {
+      "includeFiles": "netlify/data/**",
+      "maxDuration": 30
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/$1" }
+  ]
+}
