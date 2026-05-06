@@ -8,6 +8,8 @@ export default function handler(req, res) {
     path.join(cwd, '../netlify/data'),
     '/var/task/netlify/data',
     '/var/task/api/../netlify/data',
+    path.join(cwd, 'api/data'),
+    '/var/task/api/data',
   ];
   const results = {};
   for (const c of candidates) {
