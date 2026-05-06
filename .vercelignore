@@ -1,11 +1,11 @@
+data/
 node_modules/
 src/
 scripts/
 tests/
 dist/
 coverage/
-netlify/functions/
-netlify/data/
+netlify/
 tmp/
 .playwright-cli/
 package-lock.json
