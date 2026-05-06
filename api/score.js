@@ -62,7 +62,13 @@ const walkabilityCache = new Map();
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 // Module-scope data cache — loaded once per cold start.
-const DATA = loadData();
+let DATA;
+try {
+  DATA = loadData();
+} catch(e) {
+  console.error('DATA LOAD FAILED:', e.message, '| cwd:', process.cwd());
+  DATA = null;
+}
 
 function resolveDataRoot() {
   const candidates = [

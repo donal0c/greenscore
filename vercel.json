@@ -5,7 +5,7 @@
   "framework": null,
   "functions": {
     "api/score.js": {
-      "includeFiles": "netlify/data/**",
+      "includeFiles": "../netlify/data/**",
       "maxDuration": 30
     }
   }
