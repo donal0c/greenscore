@@ -1,0 +1,7 @@
+netlify/functions
+src
+scripts
+tests
+dist
+coverage
+*.log
