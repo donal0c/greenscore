@@ -9,7 +9,6 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import proj4 from "proj4";
 
 const WEIGHTS = {
   walkability: 0.2,
@@ -30,9 +29,33 @@ const OVERPASS_ENDPOINTS = [
   "https://overpass.private.coffee/api/interpreter",
 ];
 
-const IRISH_GRID_PROJECTION =
-  "+proj=tmerc +lat_0=53.5 +lon_0=-8 +k=1.000035 +x_0=200000 +y_0=250000 +ellps=mod_airy +towgs84=482.5,-130.6,564.6,-1.042,-0.214,-0.631,8.15 +units=m +no_defs";
-proj4.defs("IRISH_GRID", IRISH_GRID_PROJECTION);
+// Inline WGS84 -> Irish Grid (ITM/TM75) conversion
+function wgs84ToIrishGrid(lng, lat) {
+  const a = 6377340.189, b = 6356034.447;
+  const e2 = (a*a - b*b)/(a*a);
+  const n0 = 250000, e0 = 200000, f0 = 1.000035;
+  const phi0 = 53.5 * Math.PI/180, lam0 = -8.0 * Math.PI/180;
+  const phi = lat * Math.PI/180, lam = lng * Math.PI/180;
+  const n = (a - b)/(a + b);
+  const nu = a * f0 * Math.pow(1 - e2 * Math.sin(phi)**2, -0.5);
+  const rho = a * f0 * (1 - e2) * Math.pow(1 - e2 * Math.sin(phi)**2, -1.5);
+  const eta2 = nu/rho - 1;
+  const M = b * f0 * ((1 + n + 5/4*n**2 + 5/4*n**3) * (phi - phi0)
+    - (3*n + 3*n**2 + 21/8*n**3) * Math.sin(phi - phi0) * Math.cos(phi + phi0)
+    + (15/8*n**2 + 15/8*n**3) * Math.sin(2*(phi - phi0)) * Math.cos(2*(phi + phi0))
+    - 35/24*n**3 * Math.sin(3*(phi - phi0)) * Math.cos(3*(phi + phi0)));
+  const I = M + n0;
+  const II = nu/2 * Math.sin(phi) * Math.cos(phi);
+  const III = nu/24 * Math.sin(phi) * Math.cos(phi)**3 * (5 - Math.tan(phi)**2 + 9*eta2);
+  const IIIA = nu/720 * Math.sin(phi) * Math.cos(phi)**5 * (61 - 58*Math.tan(phi)**2 + Math.tan(phi)**4);
+  const IV = nu * Math.cos(phi);
+  const V = nu/6 * Math.cos(phi)**3 * (nu/rho - Math.tan(phi)**2);
+  const VI = nu/120 * Math.cos(phi)**5 * (5 - 18*Math.tan(phi)**2 + Math.tan(phi)**4 + 14*eta2 - 58*Math.tan(phi)**2*eta2);
+  const dl = lam - lam0;
+  const N = I + II*dl**2 + III*dl**4 + IIIA*dl**6;
+  const E = e0 + IV*dl + V*dl**3 + VI*dl**5;
+  return [E, N];
+}
 
 const DATA_ROOT = resolveDataRoot();
 const walkabilityCache = new Map();
@@ -143,7 +166,7 @@ function extractLatLng(fields) {
 }
 
 function toIrishGrid(lat, lng) {
-  const [easting, northing] = proj4("WGS84", "IRISH_GRID", [lng, lat]);
+  const [easting, northing] = wgs84ToIrishGrid(lng, lat);
   return { easting, northing };
 }
 
