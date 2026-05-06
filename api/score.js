@@ -57,7 +57,24 @@ function wgs84ToIrishGrid(lng, lat) {
   return [E, N];
 }
 
-const DATA_ROOT = resolveDataRoot();
+
+let _DATA_ROOT = null;
+function getDataRoot() {
+  if (_DATA_ROOT) return _DATA_ROOT;
+  const candidates = [
+    path.join(__dirname, "data"),
+    path.resolve(process.cwd(), "api/data"),
+    path.resolve(process.cwd(), "netlify/data"),
+    path.resolve(process.cwd(), "data"),
+    path.resolve("/var/task/api/data"),
+    path.resolve("/var/task/netlify/data"),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) { _DATA_ROOT = c; return c; }
+  }
+  throw new Error("Data directory not found. Searched: " + candidates.join(", "));
+}
+
 const walkabilityCache = new Map();
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -66,25 +83,9 @@ let DATA = null;
 
 
 
-function resolveDataRoot() {
-  const candidates = [
-    path.resolve(process.cwd(), "netlify/data"),
-    path.resolve(process.cwd(), "data"),
-    path.resolve(process.cwd(), "../netlify/data"),
-    path.resolve(process.cwd(), "../data"),
-    path.resolve("/var/task/netlify/data"),
-    path.resolve("/var/task/data"),
-  ];
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) {
-      return candidate;
-    }
-  }
-  return candidates[0];
-}
 
 function readJson(file) {
-  return JSON.parse(fs.readFileSync(path.join(DATA_ROOT, file), "utf8"));
+  return JSON.parse(fs.readFileSync(path.join(getDataRoot(), file), "utf8"));
 }
 
 function loadData() {
@@ -95,7 +96,7 @@ function loadData() {
   const sapsHousing = readJson("saps-housing.json");
   const pobalDeprivation = readJson("pobal-deprivation.json");
   const routingKeys = parseRoutingKeys(
-    fs.readFileSync(path.join(DATA_ROOT, "eircode-routing-keys.tsv"), "utf8"),
+    fs.readFileSync(path.join(getDataRoot(), "eircode-routing-keys.tsv"), "utf8"),
   );
 
   return {
