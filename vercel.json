@@ -1,9 +1,3 @@
 {
-  "outputDirectory": "public",
-  "functions": {
-    "api/score.js": {
-      "includeFiles": "api/data/**",
-      "maxDuration": 30
-    }
-  }
+  "outputDirectory": "public"
 }
