@@ -1,8 +1,4 @@
 {
-  "buildCommand": null,
-  "outputDirectory": ".",
-  "installCommand": null,
-  "framework": null,
   "functions": {
     "api/score.js": {
       "includeFiles": "api/data/**",
