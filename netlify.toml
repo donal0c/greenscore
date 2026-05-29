@@ -1,10 +1,14 @@
 [build]
-  command = "node scripts/build-transit-lookup.mjs"
+  # All data files are pre-computed and committed to netlify/data/.
+  # verify-data.mjs checks they are all present before deploying.
+  command = "node scripts/verify-data.mjs"
   publish = "public"
   functions = "netlify/functions"
 
 [functions]
   node_bundler = "esbuild"
+  # Paths are relative to the functions directory (netlify/functions/).
+  # "data/..." resolves to netlify/functions/../data/... = netlify/data/...
   included_files = [
     "!data/**",
     "data/transit-lookup.json",
